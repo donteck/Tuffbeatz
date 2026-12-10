@@ -1,0 +1,24 @@
+name: Connect quality checks
+on:
+  push:
+    branches: [connect-v2-foundation]
+  pull_request:
+    branches: [main, connect-v2-foundation]
+permissions:
+  contents: read
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.2', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Syntax validation
+        run: find tuff-beatz tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Connect unit tests
+        run: php tests/connect-unit.php
