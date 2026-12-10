@@ -105,12 +105,12 @@ function tb_audio_elearnz_box($post){
 }
 
 /* V4.5: private draft weekly scheduling; no live booking or access before enrollment. */
-add_action('add_meta_boxes_tb_audio_apply',function(){add_meta_box('tb_audio_schedule','Weekly private lesson — draft schedule','tb_audio_schedule_box','tb_audio_apply','normal','default');});
+add_action('add_meta_boxes_tb_audio_apply',function(){add_meta_box('tb_audio_schedule','Weekly group lesson — draft schedule','tb_audio_schedule_box','tb_audio_apply','normal','default');});
 function tb_audio_schedule_box($post){
  if(!current_user_can('manage_options'))return;
  $s=get_post_meta($post->ID,'_tb_audio_schedule',true);if(!is_array($s))$s=array();
  wp_nonce_field('tb_audio_schedule_'.$post->ID,'tb_audio_schedule_nonce');
- echo '<p>Plan one 60-minute weekly session with Emmanuel Tuffet. Draft reservations only; no student notification or confirmed booking.</p>';
+ echo '<p>Plan one 60-minute weekly group session with Emmanuel Tuffet, up to 10 students per session. Draft reservations only; no student notification or confirmed booking.</p>';
  echo '<p><label>First session date <input type="date" name="tb_audio_start" value="'.esc_attr($s['date']??'').'"></label></p>';
  echo '<p><label>Saturday session <select name="tb_audio_time"><option value="">Select session</option><option value="09:00" '.selected($s['time']??'','09:00',false).'>9–10 AM Eastern</option><option value="11:00" '.selected($s['time']??'','11:00',false).'>11 AM–12 PM Eastern</option></select></label></p>';
  echo '<p><label>Instructor time zone <select name="tb_audio_zone">';
@@ -144,7 +144,7 @@ add_action('save_post_tb_audio_apply',function($id){
  if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)',$lock))!==1){$notice('Calendar busy. Try again.');return;}
  try{
  $others=get_posts(array('post_type'=>'tb_audio_apply','post_status'=>'private','posts_per_page'=>-1,'fields'=>'ids','post__not_in'=>array($id),'meta_key'=>'_tb_audio_schedule','suppress_filters'=>true));
- foreach($others as $other){$existing=get_post_meta($other,'_tb_audio_schedule',true);if(!is_array($existing))continue;foreach(tb_audio_schedule_intervals($existing) as $a){foreach($slots as $b){if($a[0]<$b[1]&&$b[0]<$a[1]){$notice('Schedule overlaps another draft reservation. Existing draft unchanged.');return;}}}}
+ $counts=array_fill(0,count($slots),0);foreach($others as $other){$existing=get_post_meta($other,'_tb_audio_schedule',true);if(!is_array($existing))continue;foreach(tb_audio_schedule_intervals($existing) as $a){foreach($slots as $i=>$b){if($a[0]<$b[1]&&$b[0]<$a[1]&&++$counts[$i]>=10){$notice('Session capacity reached (10 students). Existing draft unchanged.');return;}}}}
  update_post_meta($id,'_tb_audio_schedule',$s);$notice('Draft weekly reservation saved. No confirmed enrollment or notification.');
  }finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
 });
@@ -157,7 +157,7 @@ function tb_audio_calendar_page(){
  foreach(tb_audio_schedule_intervals($s) as $slot)if($slot[0]>=$now&&$slot[0]<$until)$rows[]=array($slot[0],$p->ID,$p->post_title);
  }
  usort($rows,function($a,$b){return $a[0]<=>$b[0];});
- echo '<div class="wrap"><h1>Instructor Calendar — next 30 days</h1><p>Draft reservations only. Times shown in WordPress site time zone: '.esc_html(wp_timezone_string()).'.</p><table class="widefat striped"><thead><tr><th>Start</th><th>End</th><th>Application</th><th>Status</th></tr></thead><tbody>';
+ echo '<div class="wrap"><h1>Instructor Calendar — next 30 days</h1><p>Draft reservations only. Maximum 10 students per session. Times shown in WordPress site time zone: '.esc_html(wp_timezone_string()).'.</p><table class="widefat striped"><thead><tr><th>Start</th><th>End</th><th>Application</th><th>Status</th></tr></thead><tbody>';
  foreach($rows as $r)echo '<tr><td>'.esc_html(wp_date('Y-m-d H:i',$r[0])).'</td><td>'.esc_html(wp_date('H:i',$r[0]+3600)).'</td><td><a href="'.esc_url(admin_url('post.php?post='.$r[1].'&action=edit')).'">'.esc_html($r[2]).'</a></td><td>Draft</td></tr>';
  if(!$rows)echo '<tr><td colspan="4">No upcoming draft reservations.</td></tr>';
  echo '</tbody></table></div>';
