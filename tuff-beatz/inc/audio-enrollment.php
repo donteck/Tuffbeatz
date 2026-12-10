@@ -238,3 +238,63 @@ function tb_audio_identity_test_page(){
  else{update_option('tb_audio_synthetic_student_id',absint($data['student_id']),false);echo '<p>Test identity mapped to ELEARNZ user ID '.esc_html(absint($data['student_id'])).'. No course access granted.</p>';}
  }echo '</div>';
 }
+
+/* Connect V1.2: environment-scoped catalog and explicit package mapping. */
+function tb_audio_mapping_host(){ $url=tb_audio_elearnz_url();return wp_parse_url($url,PHP_URL_SCHEME)==='https'?strtolower((string)wp_parse_url($url,PHP_URL_HOST)):''; }
+function tb_audio_mapping_state(){
+ $state=get_option('tb_audio_mapping_v12',array());$host=tb_audio_mapping_host();
+ return $host&&is_array($state)&&($state['host']??'')===$host?$state:array('host'=>$host,'catalog'=>array(),'packages'=>array(),'pages'=>array());
+}
+add_action('admin_menu',function(){add_submenu_page('edit.php?post_type=tb_audio_apply','ELEARNZ Package Mapping','ELEARNZ Package Mapping','manage_options','tb-audio-mapping','tb_audio_mapping_page');});
+function tb_audio_mapping_page(){
+ if(!current_user_can('manage_options'))return;
+ $state=tb_audio_mapping_state();$host=$state['host'];$message='';
+ if(isset($_POST['tb_mapping_action'])){
+ check_admin_referer('tb_audio_mapping');$action=sanitize_key(wp_unslash($_POST['tb_mapping_action']));
+ if(!$host){$message='Configure an HTTPS ELEARNZ environment.';}
+ elseif($action==='fetch'){
+ if(!defined('TB_AUDIO_ELEARNZ_USER')||!defined('TB_AUDIO_ELEARNZ_APP_PASSWORD')){$message='Configure API credentials first.';}
+ else{
+ $page=max(1,min(10000,absint($_POST['catalog_page']??1)));
+ $url=add_query_arg('page',$page,trailingslashit(tb_audio_elearnz_url()).'wp-json/elearnz-connect/v1/courses');
+ $res=wp_safe_remote_get($url,array('headers'=>array('Authorization'=>'Basic '.base64_encode(TB_AUDIO_ELEARNZ_USER.':'.TB_AUDIO_ELEARNZ_APP_PASSWORD)),'timeout'=>20,'redirection'=>0,'limit_response_size'=>1048576));
+ $d=is_wp_error($res)?null:json_decode(wp_remote_retrieve_body($res),true);
+ if(is_wp_error($res)||wp_remote_retrieve_response_code($res)!==200||!is_array($d)||($d['version']??'')!=='1.0'||(int)($d['page']??0)!==$page||!is_array($d['courses']??null)){$message='Catalog request failed; existing mapping unchanged.';}
+ else{
+ foreach($d['courses'] as $c){
+ if(!is_array($c)||!is_int($c['id']??null)||$c['id']<1||!is_string($c['title']??null)||!is_string($c['url']??null))continue;
+ $u=esc_url_raw($c['url'],array('https'));if(wp_parse_url($u,PHP_URL_SCHEME)!=='https'||wp_parse_url($u,PHP_URL_HOST)!==$host||wp_parse_url($u,PHP_URL_USER)||wp_parse_url($u,PHP_URL_PASS))continue;
+ $state['catalog'][$c['id']]=array('id'=>$c['id'],'title'=>sanitize_text_field($c['title']),'url'=>$u,'seen'=>time());
+ }
+ $state['pages'][$page]=time();$state['total_pages']=absint($d['total_pages']??0);update_option('tb_audio_mapping_v12',$state,false);$message='Catalog page imported. Previously discovered courses are retained; verify publication before enrollment.';
+ }
+ }}
+ elseif($action==='save'){
+ $packages=array();foreach(array('foundation','professional','elite') as $key){
+ $raw=$_POST['courses'][$key]??array();$packages[$key]=array();
+ if(is_array($raw))foreach($raw as $id){if(!is_scalar($id))continue;$id=absint($id);if(isset($state['catalog'][$id]))$packages[$key][]=$id;}
+ $packages[$key]=array_values(array_unique($packages[$key]));
+ }
+ $state['packages']=$packages;update_option('tb_audio_mapping_v12',$state,false);$message='Package mappings saved. No student access granted.';
+ }}
+ echo '<div class="wrap"><h1>ELEARNZ Package Mapping V1.2</h1><p>Environment: '.esc_html($host).'. Administrator-only mapping; no enrollment or access changes.</p>';
+ if($message)echo '<p>'.esc_html($message).'</p>';
+ echo '<form method="post">';wp_nonce_field('tb_audio_mapping');echo '<input type="hidden" name="tb_mapping_action" value="fetch"><label>Catalog page <input type="number" min="1" max="10000" name="catalog_page" value="1"></label> ';submit_button('Import catalog page','primary','submit',false);echo '</form><p>Discovered courses: '.count($state['catalog']).'. Catalog pages: '.esc_html($state['total_pages']??'unknown').'.</p>';
+ if($state['catalog']){
+ echo '<form method="post">';wp_nonce_field('tb_audio_mapping');echo '<input type="hidden" name="tb_mapping_action" value="save"><table class="widefat striped"><thead><tr><th>Course</th><th>Foundation</th><th>Professional</th><th>Elite</th></tr></thead><tbody>';
+ foreach($state['catalog'] as $c){echo '<tr><td><a href="'.esc_url($c['url']).'" target="_blank" rel="noopener noreferrer">'.esc_html($c['title']).'</a> (#'.absint($c['id']).')</td>';
+ foreach(array('foundation','professional','elite') as $key)echo '<td><input type="checkbox" aria-label="'.esc_attr($key.' '.$c['title']).'" name="courses['.esc_attr($key).'][]" value="'.absint($c['id']).'" '.checked(in_array($c['id'],$state['packages'][$key]??array(),true),true,false).'></td>';
+ echo '</tr>';}
+ echo '</tbody></table>';submit_button('Save package mappings');echo '</form>';
+ }echo '</div>';
+}
+function tb_audio_mapped_courses($package){
+ $s=tb_audio_mapping_state();$out=array();foreach($s['packages'][$package]??array() as $id)if(isset($s['catalog'][$id]))$out[]=$s['catalog'][$id];return $out;
+}
+add_action('add_meta_boxes_tb_audio_apply',function(){add_meta_box('tb_audio_mapped_courses','ELEARNZ mapped courses (V1.2)','tb_audio_mapped_courses_box','tb_audio_apply','normal','default');});
+function tb_audio_mapped_courses_box($post){
+ if(!current_user_can('manage_options'))return;$d=get_post_meta($post->ID,'_tb_audio_data',true);if(!is_array($d))return;
+ echo '<p>Package catalog mapping preview only. No enrollment granted.</p>';
+ foreach(tb_audio_mapped_courses($d['package']??'') as $c)echo '<p><a href="'.esc_url($c['url']).'" target="_blank" rel="noopener noreferrer">'.esc_html($c['title']).'</a> (#'.absint($c['id']).')</p>';
+ echo '<p><a href="'.esc_url(admin_url('edit.php?post_type=tb_audio_apply&page=tb-audio-mapping')).'">Manage mappings</a></p>';
+}
