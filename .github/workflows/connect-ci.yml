@@ -22,3 +22,7 @@ jobs:
         run: find tuff-beatz tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Connect unit tests
         run: php tests/connect-unit.php
+      - name: Progress boundary fixtures
+        run: php tests/connect-progress-fixtures.php
+      - name: Payment reconciliation fixtures
+        run: php tests/connect-payment-fixtures.php
