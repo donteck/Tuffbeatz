@@ -132,3 +132,4 @@ function tuff_beatz_v14_proposal_assets(){if(is_page('proposal')){$p=get_templat
 add_action('wp_enqueue_scripts','tuff_beatz_v14_proposal_assets',70);
 function tuff_beatz_v145_contract_assets(){if(is_page('contract')){$p=get_template_directory().'/assets/css/business-contract.css';wp_enqueue_style('tuff-beatz-business-contract',get_template_directory_uri().'/assets/css/business-contract.css',array('tuff-beatz-v34-parity'),file_exists($p)?filemtime($p):wp_get_theme()->get('Version'));}}
 add_action('wp_enqueue_scripts','tuff_beatz_v145_contract_assets',71);
+require_once get_template_directory() . '/inc/academy-courses.php';
