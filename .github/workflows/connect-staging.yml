@@ -18,8 +18,12 @@ jobs:
           coverage: none
       - run: find tuff-beatz tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php tests/connect-unit.php
+      - run: php tests/connect-progress-fixtures.php
+      - run: php tests/connect-payment-fixtures.php
+      - run: php tests/connect-security-fixtures.php
   deploy:
     needs: validate
+    if: github.ref == 'refs/heads/connect-v2-foundation'
     runs-on: ubuntu-latest
     environment: tuffbeatz-staging
     env:
