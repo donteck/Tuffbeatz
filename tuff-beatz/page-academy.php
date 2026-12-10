@@ -13,6 +13,13 @@ get_header();
 <article><h3><?php echo esc_html($title); ?></h3><p><?php echo esc_html($description); ?></p></article>
 <?php endforeach; ?>
 </div></section>
+<section><h2>Academy course catalog</h2><div class="tb-academy-grid">
+<?php $courses=get_posts(array('post_type'=>'tb_academy_course','post_status'=>'publish','numberposts'=>-1,'orderby'=>'menu_order title','order'=>'ASC'));
+if ($courses): foreach($courses as $course): ?>
+<article><p><?php echo esc_html(get_post_meta($course->ID,'_tb_ac_code',true)); ?></p><h3><?php echo esc_html($course->post_title); ?></h3><p><?php echo esc_html(get_post_meta($course->ID,'_tb_ac_level',true)); ?></p><p><?php echo esc_html($course->post_excerpt); ?></p></article>
+<?php endforeach; else: foreach(tb_academy_catalog() as $code=>$item): ?>
+<article><p><?php echo esc_html($code); ?></p><h3><?php echo esc_html($item[0]); ?></h3><p><?php echo esc_html($item[1]); ?></p><p><?php echo esc_html($item[2]); ?></p></article>
+<?php endforeach; endif; ?></div></section>
 <section><h2>Choose your production environment</h2><div class="tb-academy-grid"><article><h3>Pro Tools</h3></article><article><h3>Logic Pro</h3></article><article><h3>Ableton Live</h3></article></div></section>
 <section><h2>Meet your instructor</h2><p>Emmanuel Tuffet — AKA TUFF BEATZ. Pro Tools Certified Engineer, trained at SAE Miami.</p></section>
 <section><h2>Interested in training?</h2><p>Contact TUFF BEATZ for course availability, tuition and scheduling information.</p><a class="tb-academy-cta" href="<?php echo esc_url(home_url('/contact/')); ?>">Request information</a></section>
