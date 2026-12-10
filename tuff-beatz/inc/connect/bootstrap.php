@@ -5,3 +5,5 @@ require_once __DIR__ . '/configuration.php';
 require_once __DIR__ . '/audit-logger.php';
 require_once __DIR__ . '/api-client.php';
 // Foundation only: no automatic network requests, enrollment or payment hooks.
+
+require_once __DIR__ . '/student-dashboard.php';
