@@ -162,3 +162,41 @@ function tb_audio_calendar_page(){
  if(!$rows)echo '<tr><td colspan="4">No upcoming draft reservations.</td></tr>';
  echo '</tbody></table></div>';
 }
+
+/* V4.5.3: administrator-managed course destination registry. Links are not enrollment credentials. */
+function tb_audio_course_links(){
+ $links=get_option('tb_audio_course_links',array());return is_array($links)?$links:array();
+}
+add_action('admin_menu',function(){add_submenu_page('edit.php?post_type=tb_audio_apply','ELEARNZ Course Links','ELEARNZ Course Links','manage_options','tb-audio-course-links','tb_audio_course_links_page');});
+function tb_audio_course_links_page(){
+ if(!current_user_can('manage_options'))return;
+ $links=tb_audio_course_links();
+ echo '<div class="wrap"><h1>TUFF BEATZ × ELEARNZ — Course Links</h1><p>Manage course destinations here. ELEARNZ remains responsible for authentication and course permissions. No student access is granted by saving a URL.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="tb_audio_save_links">';
+ wp_nonce_field('tb_audio_save_links');
+ foreach(array('foundation','professional','elite') as $key){echo '<h2>'.esc_html(ucfirst($key)).'</h2><p>Enter one ELEARNZ course URL per line.</p><textarea class="large-text" rows="5" name="'.esc_attr($key).'">'.esc_textarea(implode("\n",$links[$key]??array())).'</textarea>';}
+ submit_button('Save course links');echo '</form></div>';
+}
+add_action('admin_post_tb_audio_save_links',function(){
+ if(!current_user_can('manage_options'))wp_die('Forbidden');check_admin_referer('tb_audio_save_links');
+ $links=array();$host=wp_parse_url(tb_audio_elearnz_url(),PHP_URL_HOST);
+ foreach(array('foundation','professional','elite') as $key){
+ $raw=isset($_POST[$key])&&is_string($_POST[$key])?wp_unslash($_POST[$key]):'';
+ $links[$key]=array();
+ foreach(preg_split('/\r\n|\r|\n/',$raw) as $line){
+ if(trim($line)==='')continue;$url=esc_url_raw(trim($line),array('https'));
+ if(!$host||wp_parse_url($url,PHP_URL_SCHEME)!=='https'||wp_parse_url($url,PHP_URL_HOST)!==$host||wp_parse_url($url,PHP_URL_USER)||wp_parse_url($url,PHP_URL_PASS))wp_die('Invalid course URL. Use HTTPS on the configured ELEARNZ host.');
+ $links[$key][]=$url;
+ }$links[$key]=array_values(array_unique($links[$key]));
+ }
+ update_option('tb_audio_course_links',$links,false);
+ wp_safe_redirect(admin_url('edit.php?post_type=tb_audio_apply&page=tb-audio-course-links'));exit;
+});
+add_action('add_meta_boxes_tb_audio_apply',function(){add_meta_box('tb_audio_course_destinations','Assigned package — course destinations','tb_audio_course_destinations_box','tb_audio_apply','normal','default');});
+function tb_audio_course_destinations_box($post){
+ if(!current_user_can('manage_options'))return;
+ $d=get_post_meta($post->ID,'_tb_audio_data',true);if(!is_array($d))return;
+ $links=tb_audio_course_links();$host=wp_parse_url(tb_audio_elearnz_url(),PHP_URL_HOST);
+ echo '<p>Administrator reference only. Student delivery requires verified live enrollment and ELEARNZ access permissions.</p>';
+ foreach($links[$d['package']??'']??array() as $url){if(!$host||wp_parse_url($url,PHP_URL_HOST)!==$host)continue;echo '<p><a target="_blank" rel="noopener noreferrer" href="'.esc_url($url).'">'.esc_html($url).'</a></p>';}
+ echo '<p><a href="'.esc_url(admin_url('edit.php?post_type=tb_audio_apply&page=tb-audio-course-links')).'">Manage package course links</a></p>';
+}
