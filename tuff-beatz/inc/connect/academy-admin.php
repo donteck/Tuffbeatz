@@ -15,9 +15,18 @@ function academy_overview() {
       'Package mapping'=>'edit.php?post_type=tb_audio_apply&page=tb-audio-mapping',
       'ELEARNZ connection tools'=>'edit.php?post_type=tb_audio_apply&page=tb-audio-connect'
     );
-    echo '<div class="wrap"><h1>TUFF BEATZ Academy Overview</h1><p>Read-only administration center. Application counts are not confirmed enrollments.</p>';
-    echo '<h2>Private applications: '.esc_html((string)$total).'</h2><p>Configured weekly capacity: 20 seats across two Saturday sessions. Actual availability is managed in the instructor calendar.</p>';
-    echo '<h2>Existing management tools</h2><ul>';
-    foreach ($links as $label=>$path) echo '<li><a href="'.esc_url(admin_url($path)).'">'.esc_html($label).'</a></li>';
-    echo '</ul><h2>Integration readiness</h2><p>Live tuition, SSO, progress synchronization and credential issuance are not enabled by Connect. No live health checks have been performed.</p></div>';
+    echo '<div class="wrap tb-executive"><h1>TUFF BEATZ | Executive Academy</h1><p>Read-only overview. Applications are not confirmed enrollments.</p><div class="tb-executive-grid">';
+    $metrics=array('Private applications'=>(string)$total,'Configured weekly seats'=>'20','Confirmed enrollments'=>'Unavailable','Verified live tuition'=>'Unavailable','Academic progress'=>'Unavailable','Issued credentials'=>'Unavailable');
+    foreach($metrics as $label=>$value) echo '<section class="tb-executive-card"><h2>'.esc_html($label).'</h2><p>'.esc_html($value).'</p></section>';
+    echo '</div><h2>Management tools</h2><div class="tb-executive-grid">';
+    foreach ($links as $label=>$path) echo '<a class="tb-executive-card" href="'.esc_url(admin_url($path)).'">'.esc_html($label).'</a>';
+    echo '</div><h2>Integration readiness</h2><div class="tb-executive-grid">';
+    foreach(array('ELEARNZ catalog'=>'Existing connection tools; live health not checked','Stripe'=>'Test mode only; live billing not enabled','Single sign-on'=>'Not activated','Academic synchronization'=>'Not activated','Certificates'=>'Not activated') as $label=>$value) echo '<section class="tb-executive-card"><h2>'.esc_html($label).'</h2><p>'.esc_html($value).'</p></section>';
+    echo '</div><p>Configured capacity is two Saturday groups of ten; actual availability is managed separately.</p></div>';
 }
+add_action('admin_enqueue_scripts',function(){
+    if (!current_user_can('manage_options') || !function_exists('get_current_screen')) return;
+    $screen=get_current_screen();
+    if (!$screen || $screen->id!=='tb_audio_apply_page_tb-connect-academy') return;
+    wp_enqueue_style('tb-connect-executive',get_template_directory_uri().'/assets/css/connect-executive.css',array(),'2.1.09');
+});
