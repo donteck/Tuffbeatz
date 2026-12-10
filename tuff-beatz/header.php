@@ -38,6 +38,7 @@
         <a href="<?php echo esc_url($tb_home_prefix . '#about'); ?>">About</a>
         <a href="<?php echo esc_url($tb_home_prefix . '#music'); ?>">Music</a>
         <a href="<?php echo esc_url($tb_home_prefix . '#services'); ?>">Services</a>
+        <a href="<?php echo esc_url(home_url('/learn-audio/')); ?>">Learn Audio</a>
         <a href="<?php echo esc_url($tb_home_prefix . '#credits'); ?>">Credits</a>
         <a href="<?php echo esc_url($tb_home_prefix . '#studio'); ?>">Studio</a>
         <a href="<?php echo esc_url($tb_home_prefix . '#contact'); ?>">Contact</a>
