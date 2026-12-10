@@ -221,3 +221,20 @@ function tb_audio_connect_page(){
  echo '</tbody></table><p>Use ELEARNZ Course Links to assign destinations to packages.</p>';
  }echo '</div>';
 }
+
+/* Connect V1.1: synthetic identity test, never sends real applicant information. */
+add_action('admin_menu',function(){add_submenu_page('edit.php?post_type=tb_audio_apply','ELEARNZ Identity Test','ELEARNZ Identity Test','manage_options','tb-audio-identity-test','tb_audio_identity_test_page');});
+function tb_audio_identity_test_page(){
+ if(!current_user_can('manage_options'))return;
+ echo '<div class="wrap"><h1>ELEARNZ Identity Test</h1><p>Creates or retrieves one synthetic subscriber on staging only. No applicant information, live enrollment or course access is transferred.</p>';
+ if(!defined('TB_AUDIO_ELEARNZ_USER')||!defined('TB_AUDIO_ELEARNZ_APP_PASSWORD')||wp_parse_url(tb_audio_elearnz_url(),PHP_URL_HOST)!=='staging.elearnz.com'){echo '<p>Staging credentials required.</p></div>';return;}
+ echo '<form method="post">';wp_nonce_field('tb_audio_identity_test');submit_button('Run synthetic identity test','primary','tb_identity_test');echo '</form>';
+ if(isset($_POST['tb_identity_test'])){
+ check_admin_referer('tb_audio_identity_test');
+ $ref=get_option('tb_audio_synthetic_ref','');if(!is_string($ref)||!preg_match('/^tb-test-[a-f0-9]{32}$/D',$ref)){$ref='tb-test-'.str_replace('-','',wp_generate_uuid4());add_option('tb_audio_synthetic_ref',$ref,'',false);$ref=get_option('tb_audio_synthetic_ref',$ref);}
+ $res=wp_safe_remote_post('https://staging.elearnz.com/wp-json/elearnz-connect/v1/students',array('headers'=>array('Authorization'=>'Basic '.base64_encode(TB_AUDIO_ELEARNZ_USER.':'.TB_AUDIO_ELEARNZ_APP_PASSWORD),'Content-Type'=>'application/json'),'body'=>wp_json_encode(array('external_id'=>$ref,'email'=>$ref.'@example.com','name'=>'TUFF BEATZ Integration Test')),'timeout'=>20,'redirection'=>0,'limit_response_size'=>65536));
+ $data=is_wp_error($res)?null:json_decode(wp_remote_retrieve_body($res),true);
+ if(is_wp_error($res)||wp_remote_retrieve_response_code($res)!==200||!is_array($data)||($data['external_id']??'')!==$ref||($data['test']??false)!==true||empty($data['student_id']))echo '<p>Test failed. Check staging configuration, permissions and deployment.</p>';
+ else{update_option('tb_audio_synthetic_student_id',absint($data['student_id']),false);echo '<p>Test identity mapped to ELEARNZ user ID '.esc_html(absint($data['student_id'])).'. No course access granted.</p>';}
+ }echo '</div>';
+}
