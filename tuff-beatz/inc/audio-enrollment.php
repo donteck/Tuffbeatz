@@ -103,3 +103,62 @@ function tb_audio_elearnz_box($post){
  echo '<p>Stripe test installments never activate educational access. No student credentials or personal information are transmitted by this integration.</p>';
  if($url)echo '<p><a class="button" target="_blank" rel="noopener noreferrer" href="'.esc_url($url).'">Open ELEARNZ platform</a></p>';
 }
+
+/* V4.5: private draft weekly scheduling; no live booking or access before enrollment. */
+add_action('add_meta_boxes_tb_audio_apply',function(){add_meta_box('tb_audio_schedule','Weekly private lesson — draft schedule','tb_audio_schedule_box','tb_audio_apply','normal','default');});
+function tb_audio_schedule_box($post){
+ if(!current_user_can('manage_options'))return;
+ $s=get_post_meta($post->ID,'_tb_audio_schedule',true);if(!is_array($s))$s=array();
+ wp_nonce_field('tb_audio_schedule_'.$post->ID,'tb_audio_schedule_nonce');
+ echo '<p>Plan one 60-minute weekly session with Emmanuel Tuffet. Draft reservations only; no student notification or confirmed booking.</p>';
+ echo '<p><label>First session date <input type="date" name="tb_audio_start" value="'.esc_attr($s['date']??'').'"></label></p>';
+ echo '<p><label>Start time (24-hour) <input type="time" name="tb_audio_time" value="'.esc_attr($s['time']??'').'"></label></p>';
+ echo '<p><label>Instructor time zone <select name="tb_audio_zone">';
+ foreach(DateTimeZone::listIdentifiers() as $z)echo '<option value="'.esc_attr($z).'" '.selected($s['zone']??'America/New_York',$z,false).'>'.esc_html($z).'</option>';
+ echo '</select></label></p><p><label><input type="checkbox" name="tb_audio_clear" value="1"> Remove draft reservation</label></p>';
+ if(!empty($s['date']))echo '<p>Draft: '.esc_html($s['date'].' '.$s['time'].' '.$s['zone']).' — 60 minutes weekly for 12 calendar months.</p>';
+ $notice=get_transient('tb_audio_schedule_notice_'.get_current_user_id());if($notice){delete_transient('tb_audio_schedule_notice_'.get_current_user_id());echo '<p role="alert">'.esc_html($notice).'</p>';}
+}
+function tb_audio_schedule_intervals($s){
+ try{
+ $zone=new DateTimeZone($s['zone']);$start=DateTimeImmutable::createFromFormat('!Y-m-d H:i',$s['date'].' '.$s['time'],$zone);
+ if(!$start||$start->format('Y-m-d H:i')!==$s['date'].' '.$s['time'])return array();
+ $end=$start->modify('+12 months');$out=array();
+ for($d=$start;$d<$end;$d=$d->modify('+1 week')){
+ if($d->format('H:i')!==$s['time'])return array();
+ $out[]=array($d->getTimestamp(),$d->getTimestamp()+3600);
+ }return $out;
+ }catch(Exception $e){return array();}
+}
+add_action('save_post_tb_audio_apply',function($id){
+ if(!current_user_can('manage_options')||wp_is_post_revision($id)||wp_is_post_autosave($id)||!isset($_POST['tb_audio_schedule_nonce'])||!is_string($_POST['tb_audio_schedule_nonce'])||!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['tb_audio_schedule_nonce'])),'tb_audio_schedule_'.$id))return;
+ $get=function($k){return isset($_POST[$k])&&is_string($_POST[$k])?sanitize_text_field(wp_unslash($_POST[$k])):'';};
+ $notice=function($m){set_transient('tb_audio_schedule_notice_'.get_current_user_id(),$m,120);};
+ if($get('tb_audio_clear')==='1'){delete_post_meta($id,'_tb_audio_schedule');$notice('Draft reservation removed.');return;}
+ $s=array('date'=>$get('tb_audio_start'),'time'=>$get('tb_audio_time'),'zone'=>$get('tb_audio_zone'),'status'=>'draft');
+ if(!$s['date']&&!$s['time'])return;
+ if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$s['date'])||!preg_match('/^\d{2}:\d{2}$/D',$s['time'])||!in_array($s['zone'],DateTimeZone::listIdentifiers(),true)){$notice('Invalid date, time or zone. Existing draft unchanged.');return;}
+ $slots=tb_audio_schedule_intervals($s);if(!$slots){$notice('Invalid schedule or daylight-saving time conflict.');return;}
+ global $wpdb;
+ $lock='tb_audio_schedule_'.md5($wpdb->prefix);
+ if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)',$lock))!==1){$notice('Calendar busy. Try again.');return;}
+ try{
+ $others=get_posts(array('post_type'=>'tb_audio_apply','post_status'=>'private','posts_per_page'=>-1,'fields'=>'ids','post__not_in'=>array($id),'meta_key'=>'_tb_audio_schedule','suppress_filters'=>true));
+ foreach($others as $other){$existing=get_post_meta($other,'_tb_audio_schedule',true);if(!is_array($existing))continue;foreach(tb_audio_schedule_intervals($existing) as $a){foreach($slots as $b){if($a[0]<$b[1]&&$b[0]<$a[1]){$notice('Schedule overlaps another draft reservation. Existing draft unchanged.');return;}}}}
+ update_post_meta($id,'_tb_audio_schedule',$s);$notice('Draft weekly reservation saved. No confirmed enrollment or notification.');
+ }finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
+});
+add_action('admin_menu',function(){add_submenu_page('edit.php?post_type=tb_audio_apply','Instructor Calendar','Instructor Calendar','manage_options','tb-audio-calendar','tb_audio_calendar_page');});
+function tb_audio_calendar_page(){
+ if(!current_user_can('manage_options'))return;
+ $rows=array();$now=time();$until=$now+30*DAY_IN_SECONDS;
+ foreach(get_posts(array('post_type'=>'tb_audio_apply','post_status'=>'private','posts_per_page'=>-1,'meta_key'=>'_tb_audio_schedule')) as $p){
+ $s=get_post_meta($p->ID,'_tb_audio_schedule',true);if(!is_array($s))continue;
+ foreach(tb_audio_schedule_intervals($s) as $slot)if($slot[0]>=$now&&$slot[0]<$until)$rows[]=array($slot[0],$p->ID,$p->post_title);
+ }
+ usort($rows,function($a,$b){return $a[0]<=>$b[0];});
+ echo '<div class="wrap"><h1>Instructor Calendar — next 30 days</h1><p>Draft reservations only. Times shown in WordPress site time zone: '.esc_html(wp_timezone_string()).'.</p><table class="widefat striped"><thead><tr><th>Start</th><th>End</th><th>Application</th><th>Status</th></tr></thead><tbody>';
+ foreach($rows as $r)echo '<tr><td>'.esc_html(wp_date('Y-m-d H:i',$r[0])).'</td><td>'.esc_html(wp_date('H:i',$r[0]+3600)).'</td><td><a href="'.esc_url(admin_url('post.php?post='.$r[1].'&action=edit')).'">'.esc_html($r[2]).'</a></td><td>Draft</td></tr>';
+ if(!$rows)echo '<tr><td colspan="4">No upcoming draft reservations.</td></tr>';
+ echo '</tbody></table></div>';
+}
