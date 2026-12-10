@@ -24,3 +24,60 @@ add_action('admin_post_nopriv_tb_audio_apply','tb_audio_apply_submit');
 add_action('admin_post_tb_audio_apply','tb_audio_apply_submit');
 add_action('add_meta_boxes_tb_audio_apply',function(){add_meta_box('tb_audio_details','Student application','tb_audio_application_details','tb_audio_apply','normal','high');});
 function tb_audio_application_details($post){if(!current_user_can('manage_options'))return;$d=get_post_meta($post->ID,'_tb_audio_data',true);if(!is_array($d))return;echo '<table class="widefat striped">';foreach($d as $k=>$v){if(!is_scalar($v))continue;echo '<tr><th>'.esc_html(ucwords(str_replace('_',' ',$k))).'</th><td>'.esc_html(substr($k,-6)==='_cents'?'$'.number_format((float)$v/100,2):$v).'</td></tr>';}echo '</table><p>Application only. No payment or ELEARNZ account has been created.</p>';}
+
+/* V4.3: administrator-approved, finite installment Checkout. Test mode only until reviewed. */
+function tb_audio_stripe_request($method,$endpoint,$body=array(),$idem=''){
+ if(!defined('TB_AUDIO_STRIPE_SECRET')||strpos(TB_AUDIO_STRIPE_SECRET,'sk_test_')!==0)return new WP_Error('stripe_config','Configure a Stripe test secret in wp-config.php.');
+ $headers=array('Authorization'=>'Bearer '.TB_AUDIO_STRIPE_SECRET);
+ if($idem)$headers['Idempotency-Key']=$idem;
+ $args=array('method'=>$method,'headers'=>$headers,'timeout'=>25,'redirection'=>0);
+ if($method==='POST')$args['body']=$body;
+ $res=wp_remote_request('https://api.stripe.com/v1/'.$endpoint,$args);
+ if(is_wp_error($res))return $res;
+ $data=json_decode(wp_remote_retrieve_body($res),true);
+ if(wp_remote_retrieve_response_code($res)!==200||!is_array($data))return new WP_Error('stripe_api','Stripe request failed. Check the Stripe dashboard.');
+ return $data;
+}
+add_action('add_meta_boxes_tb_audio_apply',function(){add_meta_box('tb_audio_payment','Stripe tuition — test mode','tb_audio_payment_box','tb_audio_apply','normal','high');});
+function tb_audio_payment_box($post){
+ if(!current_user_can('manage_options'))return;
+ $d=get_post_meta($post->ID,'_tb_audio_data',true);if(!is_array($d))return;
+ $ledger=get_post_meta($post->ID,'_tb_audio_test_ledger',true);if(!is_array($ledger))$ledger=array();
+ $session=get_post_meta($post->ID,'_tb_audio_test_session',true);
+ echo '<p>Test payments only. No real tuition is collected and no student access is granted.</p><p>Verified test installments: '.esc_html(count($ledger)).' / '.esc_html(12/max(1,(int)$d['term'])).'</p>';
+ if(is_array($session)&&!empty($session['url']))echo '<p><a target="_blank" rel="noopener noreferrer" href="'.esc_url($session['url']).'">Open current test checkout</a></p>';
+ $notice=get_transient('tb_audio_pay_notice_'.get_current_user_id());if($notice){delete_transient('tb_audio_pay_notice_'.get_current_user_id());echo '<p>'.esc_html($notice).'</p>';}
+ foreach(array('create'=>'Approve and create next test checkout','verify'=>'Verify current test payment') as $op=>$label){
+ $url=wp_nonce_url(add_query_arg(array('action'=>'tb_audio_payment','id'=>$post->ID,'op'=>$op),admin_url('admin-post.php')),'tb_audio_payment_'.$post->ID.'_'.$op);
+ echo '<p><a class="button" href="'.esc_url($url).'">'.esc_html($label).'</a></p>';
+ }
+}
+add_action('admin_post_tb_audio_payment',function(){
+ if(!current_user_can('manage_options'))wp_die('Forbidden',403);
+ $id=isset($_GET['id'])?absint($_GET['id']):0;$op=isset($_GET['op'])&&is_string($_GET['op'])?sanitize_key($_GET['op']):'';
+ if(get_post_type($id)!=='tb_audio_apply'||!in_array($op,array('create','verify'),true))wp_die('Invalid application');
+ check_admin_referer('tb_audio_payment_'.$id.'_'.$op);
+ $done=function($message)use($id){set_transient('tb_audio_pay_notice_'.get_current_user_id(),$message,60);wp_safe_redirect(admin_url('post.php?post='.$id.'&action=edit'));exit;};
+ $d=get_post_meta($id,'_tb_audio_data',true);$rates=array('foundation'=>99,'professional'=>299,'elite'=>499);$discount=array(1=>0,3=>5,6=>10,12=>15);
+ if(!is_array($d)||!isset($rates[$d['package']],$discount[(int)$d['term']])||!is_email($d['email']))$done('Invalid application data.');
+ $term=(int)$d['term'];$amount=$rates[$d['package']]*$term*(100-$discount[$term]);$limit=12/$term;
+ $ledger=get_post_meta($id,'_tb_audio_test_ledger',true);if(!is_array($ledger))$ledger=array();
+ $session=get_post_meta($id,'_tb_audio_test_session',true);
+ if($op==='create'){
+ if(count($ledger)>=$limit)$done('All test installments verified.');
+ if(is_array($session)&&!empty($session['id']))$done('Verify the existing checkout before creating another.');
+ $number=count($ledger)+1;
+ $data=tb_audio_stripe_request('POST','checkout/sessions',array('mode'=>'payment','payment_method_types'=>array('card'),'customer_email'=>$d['email'],'client_reference_id'=>(string)$id,'line_items'=>array(array('quantity'=>1,'price_data'=>array('currency'=>'usd','unit_amount'=>$amount,'product_data'=>array('name'=>'TUFF BEATZ '.ucfirst($d['package']).' test installment '.$number.' of '.$limit)))),'metadata'=>array('application_id'=>(string)$id,'installment'=>(string)$number),'success_url'=>home_url('/learn-audio/?payment=test-return#la-enroll'),'cancel_url'=>home_url('/learn-audio/#la-enroll')),'tb-audio-test-'.$id.'-'.$number);
+ if(is_wp_error($data))$done($data->get_error_message());
+ if(empty($data['id'])||empty($data['url'])||!empty($data['livemode'])||wp_parse_url($data['url'],PHP_URL_HOST)!=='checkout.stripe.com')$done('Unexpected Stripe response.');
+ update_post_meta($id,'_tb_audio_test_session',array('id'=>$data['id'],'url'=>$data['url'],'number'=>$number));
+ $done('Test checkout created. Open the link above.');
+ }
+ if(!is_array($session)||empty($session['id']))$done('No active test checkout.');
+ $data=tb_audio_stripe_request('GET','checkout/sessions/'.rawurlencode($session['id']));
+ if(is_wp_error($data))$done($data->get_error_message());
+ if(!empty($data['livemode'])||($data['payment_status']??'')!=='paid'||($data['status']??'')!=='complete'||($data['currency']??'')!=='usd'||(int)($data['amount_total']??0)!==$amount||($data['metadata']['application_id']??'')!==(string)$id||($data['metadata']['installment']??'')!==(string)$session['number'])$done('Payment is not verified. No access granted.');
+ if(!isset($ledger[$session['id']])){$ledger[$session['id']]=array('amount_cents'=>$amount,'verified_at'=>current_time('mysql',true));update_post_meta($id,'_tb_audio_test_ledger',$ledger);}
+ delete_post_meta($id,'_tb_audio_test_session');
+ $done('Test installment verified. No live enrollment activated.');
+});
