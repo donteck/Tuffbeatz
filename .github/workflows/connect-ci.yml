@@ -26,3 +26,5 @@ jobs:
         run: php tests/connect-progress-fixtures.php
       - name: Payment reconciliation fixtures
         run: php tests/connect-payment-fixtures.php
+      - name: Security policy fixtures
+        run: php tests/connect-security-fixtures.php
