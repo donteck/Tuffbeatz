@@ -11,7 +11,7 @@ function tb_audio_apply_submit(){
  if($get('website')!=='')$redirect('invalid');
  $rates=array('foundation'=>99,'professional'=>299,'elite'=>499);$discounts=array('1'=>0,'3'=>5,'6'=>10,'12'=>15);
  $name=$get('student_name');$email=sanitize_email($get('student_email'));$package=$get('package');$term=$get('term');$level=$get('experience');$availability=$get('availability');$zone=$get('timezone');$goals=$get('goals');
- if(!$name||strlen($name)>120||!is_email($email)||strlen($email)>254||!isset($rates[$package],$discounts[$term])||!in_array($level,array('beginner','intermediate','advanced'),true)||!$availability||!$zone||!$goals||strlen($availability)>300||strlen($zone)>100||strlen($goals)>2000||$get('ack')!=='yes')$redirect('invalid');
+ if(!$name||strlen($name)>120||!is_email($email)||strlen($email)>254||!isset($rates[$package],$discounts[$term])||!in_array($level,array('beginner','intermediate','advanced'),true)||!in_array($availability,array('Saturday 09:00-10:00 ET','Saturday 11:00-12:00 ET','Either Saturday session'),true)||!$zone||!$goals||strlen($availability)>300||strlen($zone)>100||strlen($goals)>2000||$get('ack')!=='yes')$redirect('invalid');
  $key='tb_audio_rate_'.hash_hmac('sha256',strtolower($email),wp_salt('nonce'));if(get_transient($key))$redirect('duplicate');
  $amount=$rates[$package]*(int)$term*(100-$discounts[$term]);$annual=$amount*(12/(int)$term);
  $id=wp_insert_post(array('post_type'=>'tb_audio_apply','post_status'=>'private','post_title'=>'Audio application — '.$name,'meta_input'=>array('_tb_audio_data'=>array('name'=>$name,'email'=>$email,'package'=>$package,'term'=>$term,'experience'=>$level,'availability'=>$availability,'timezone'=>$zone,'goals'=>$goals,'installment_cents'=>$amount,'annual_cents'=>$annual,'status'=>'pending_review','acknowledged_at'=>current_time('mysql',true)))),true);
@@ -112,9 +112,9 @@ function tb_audio_schedule_box($post){
  wp_nonce_field('tb_audio_schedule_'.$post->ID,'tb_audio_schedule_nonce');
  echo '<p>Plan one 60-minute weekly session with Emmanuel Tuffet. Draft reservations only; no student notification or confirmed booking.</p>';
  echo '<p><label>First session date <input type="date" name="tb_audio_start" value="'.esc_attr($s['date']??'').'"></label></p>';
- echo '<p><label>Start time (24-hour) <input type="time" name="tb_audio_time" value="'.esc_attr($s['time']??'').'"></label></p>';
+ echo '<p><label>Saturday session <select name="tb_audio_time"><option value="">Select session</option><option value="09:00" '.selected($s['time']??'','09:00',false).'>9–10 AM Eastern</option><option value="11:00" '.selected($s['time']??'','11:00',false).'>11 AM–12 PM Eastern</option></select></label></p>';
  echo '<p><label>Instructor time zone <select name="tb_audio_zone">';
- foreach(DateTimeZone::listIdentifiers() as $z)echo '<option value="'.esc_attr($z).'" '.selected($s['zone']??'America/New_York',$z,false).'>'.esc_html($z).'</option>';
+ foreach(array('America/New_York') as $z)echo '<option value="'.esc_attr($z).'" '.selected($s['zone']??'America/New_York',$z,false).'>'.esc_html($z).'</option>';
  echo '</select></label></p><p><label><input type="checkbox" name="tb_audio_clear" value="1"> Remove draft reservation</label></p>';
  if(!empty($s['date']))echo '<p>Draft: '.esc_html($s['date'].' '.$s['time'].' '.$s['zone']).' — 60 minutes weekly for 12 calendar months.</p>';
  $notice=get_transient('tb_audio_schedule_notice_'.get_current_user_id());if($notice){delete_transient('tb_audio_schedule_notice_'.get_current_user_id());echo '<p role="alert">'.esc_html($notice).'</p>';}
@@ -122,7 +122,7 @@ function tb_audio_schedule_box($post){
 function tb_audio_schedule_intervals($s){
  try{
  $zone=new DateTimeZone($s['zone']);$start=DateTimeImmutable::createFromFormat('!Y-m-d H:i',$s['date'].' '.$s['time'],$zone);
- if(!$start||$start->format('Y-m-d H:i')!==$s['date'].' '.$s['time'])return array();
+ if(!$start||$start->format('Y-m-d H:i')!==$s['date'].' '.$s['time']||$start->format('N')!=='6'||$s['zone']!=='America/New_York'||!in_array($s['time'],array('09:00','11:00'),true))return array();
  $end=$start->modify('+12 months');$out=array();
  for($d=$start;$d<$end;$d=$d->modify('+1 week')){
  if($d->format('H:i')!==$s['time'])return array();
@@ -138,7 +138,7 @@ add_action('save_post_tb_audio_apply',function($id){
  $s=array('date'=>$get('tb_audio_start'),'time'=>$get('tb_audio_time'),'zone'=>$get('tb_audio_zone'),'status'=>'draft');
  if(!$s['date']&&!$s['time'])return;
  if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$s['date'])||!preg_match('/^\d{2}:\d{2}$/D',$s['time'])||!in_array($s['zone'],DateTimeZone::listIdentifiers(),true)){$notice('Invalid date, time or zone. Existing draft unchanged.');return;}
- $slots=tb_audio_schedule_intervals($s);if(!$slots){$notice('Invalid schedule or daylight-saving time conflict.');return;}
+ $slots=tb_audio_schedule_intervals($s);if(!$slots){$notice('Choose a Saturday at 9 AM or 11 AM Eastern.');return;}
  global $wpdb;
  $lock='tb_audio_schedule_'.md5($wpdb->prefix);
  if((int)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 3)',$lock))!==1){$notice('Calendar busy. Try again.');return;}
