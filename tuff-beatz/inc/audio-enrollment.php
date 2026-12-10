@@ -298,3 +298,28 @@ function tb_audio_mapped_courses_box($post){
  foreach(tb_audio_mapped_courses($d['package']??'') as $c)echo '<p><a href="'.esc_url($c['url']).'" target="_blank" rel="noopener noreferrer">'.esc_html($c['title']).'</a> (#'.absint($c['id']).')</p>';
  echo '<p><a href="'.esc_url(admin_url('edit.php?post_type=tb_audio_apply&page=tb-audio-mapping')).'">Manage mappings</a></p>';
 }
+
+/* Connect V1.3: administrator-triggered synthetic package enrollment test. */
+add_action('admin_menu',function(){add_submenu_page('edit.php?post_type=tb_audio_apply','ELEARNZ Enrollment Test','ELEARNZ Enrollment Test','manage_options','tb-audio-enrollment-test','tb_audio_enrollment_test_page');});
+function tb_audio_enrollment_test_page(){
+ if(!current_user_can('manage_options'))return;
+ echo '<div class="wrap"><h1>ELEARNZ Enrollment Test V1.3</h1><p>Staging only. Adds mapped courses to the synthetic account; no real student or payment is involved. Repeated tests retain prior course assignments.</p>';
+ $ref=get_option('tb_audio_synthetic_ref','');$uid=absint(get_option('tb_audio_synthetic_student_id',0));
+ if(tb_audio_mapping_host()!=='staging.elearnz.com'||!defined('TB_AUDIO_ELEARNZ_USER')||!defined('TB_AUDIO_ELEARNZ_APP_PASSWORD')||!is_string($ref)||!preg_match('/^tb-test-[a-f0-9]{32}$/D',$ref)||!$uid){echo '<p>Complete the staging identity test and configure credentials first.</p></div>';return;}
+ echo '<form method="post">';wp_nonce_field('tb_audio_enrollment_test');echo '<label>Package <select name="package">';
+ foreach(array('foundation','professional','elite') as $key)echo '<option value="'.esc_attr($key).'">'.esc_html(ucfirst($key)).' ('.count(tb_audio_mapped_courses($key)).' mapped courses)</option>';
+ echo '</select></label>';submit_button('Run synthetic enrollment test','primary','tb_enrollment_test');echo '</form>';
+ if(isset($_POST['tb_enrollment_test'])){
+ check_admin_referer('tb_audio_enrollment_test');$key=sanitize_key(wp_unslash($_POST['package']??''));
+ if(!in_array($key,array('foundation','professional','elite'),true)){echo '<p>Invalid package.</p></div>';return;}
+ $ids=array_values(array_map('intval',array_column(tb_audio_mapped_courses($key),'id')));
+ if(!$ids||count($ids)>100){echo '<p>Map between 1 and 100 courses first.</p></div>';return;}
+ $res=wp_safe_remote_post('https://staging.elearnz.com/wp-json/elearnz-connect/v1/test-enrollments',array('headers'=>array('Authorization'=>'Basic '.base64_encode(TB_AUDIO_ELEARNZ_USER.':'.TB_AUDIO_ELEARNZ_APP_PASSWORD),'Content-Type'=>'application/json'),'body'=>wp_json_encode(array('external_id'=>$ref,'course_ids'=>$ids)),'timeout'=>20,'redirection'=>0,'limit_response_size'=>262144));
+ $d=is_wp_error($res)?null:json_decode(wp_remote_retrieve_body($res),true);
+ if(is_wp_error($res)||wp_remote_retrieve_response_code($res)!==200||!is_array($d)||($d['test']??false)!==true||($d['external_id']??'')!==$ref||(int)($d['student_id']??0)!==$uid||!is_array($d['courses']??null)){echo '<p>Test not verified. Check permissions, identity and published courses.</p></div>';return;}
+ $returned=array();foreach($d['courses'] as $c){if(!is_array($c)||!is_int($c['id']??null)||!is_string($c['url']??null)||wp_parse_url($c['url'],PHP_URL_SCHEME)!=='https'||wp_parse_url($c['url'],PHP_URL_HOST)!=='staging.elearnz.com')continue;$returned[$c['id']]=$c['url'];}
+ if(count($returned)!==count($ids)||array_diff($ids,array_keys($returned))){echo '<p>Returned course assignments could not be verified.</p></div>';return;}
+ update_option('tb_audio_last_enrollment_test',array('package'=>$key,'student_id'=>$uid,'courses'=>$returned,'verified_at'=>time()),false);
+ echo '<p>Verified synthetic enrollment response. Course links:</p>';foreach($returned as $id=>$url)echo '<p><a href="'.esc_url($url).'" target="_blank" rel="noopener noreferrer">Course #'.absint($id).'</a></p>';
+ }echo '</div>';
+}
