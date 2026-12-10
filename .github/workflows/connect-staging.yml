@@ -1,0 +1,50 @@
+name: Deploy Connect to staging
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tuffbeatz-staging
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/connect-v2-foundation'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: find tuff-beatz tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php tests/connect-unit.php
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: tuffbeatz-staging
+    env:
+      STAGING_HOST: ${{ secrets.STAGING_SFTP_HOST }}
+      STAGING_PORT: ${{ secrets.STAGING_SFTP_PORT }}
+      STAGING_USER: ${{ secrets.STAGING_SFTP_USER }}
+      STAGING_KEY: ${{ secrets.STAGING_SFTP_KEY }}
+      STAGING_KNOWN_HOSTS: ${{ secrets.STAGING_SFTP_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload staging theme
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${STAGING_HOST:?}" "${STAGING_PORT:?}" "${STAGING_USER:?}" "${STAGING_KEY:?}" "${STAGING_KNOWN_HOSTS:?}"
+          [[ "$STAGING_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          [[ "$STAGING_USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]
+          [[ "$STAGING_PORT" =~ ^[0-9]+$ ]]
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$STAGING_KEY" > ~/.ssh/staging_key
+          printf '%s\n' "$STAGING_KNOWN_HOSTS" > ~/.ssh/staging_known_hosts
+          trap 'rm -f ~/.ssh/staging_key ~/.ssh/staging_known_hosts' EXIT
+          target=web/staging.tuffbeatz.com/public_html/wp-content/themes/tuff-beatz
+          opts=(-i ~/.ssh/staging_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/staging_known_hosts" -o GlobalKnownHostsFile=/dev/null)
+          printf 'ls %s\n' "$target" | sftp -b - "${opts[@]}" -P "$STAGING_PORT" "$STAGING_USER@$STAGING_HOST"
+          scp -r "${opts[@]}" -P "$STAGING_PORT" tuff-beatz/. "$STAGING_USER@$STAGING_HOST:$target/"
+          printf 'ls %s/inc/connect/bootstrap.php\n' "$target" | sftp -b - "${opts[@]}" -P "$STAGING_PORT" "$STAGING_USER@$STAGING_HOST"
