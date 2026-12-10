@@ -81,3 +81,23 @@ add_action('admin_post_tb_audio_payment',function(){
  delete_post_meta($id,'_tb_audio_test_session');
  $done('Test installment verified. No live enrollment activated.');
 });
+
+/* V4.4: ELEARNZ integration readiness. No test payment grants access. */
+function tb_audio_elearnz_url(){
+ if(!defined('TB_AUDIO_ELEARNZ_URL')||!is_string(TB_AUDIO_ELEARNZ_URL))return '';
+ $url=esc_url_raw(TB_AUDIO_ELEARNZ_URL,array('https'));
+ return wp_parse_url($url,PHP_URL_SCHEME)==='https'&&wp_parse_url($url,PHP_URL_HOST)?$url:'';
+}
+add_action('add_meta_boxes_tb_audio_apply',function(){
+ add_meta_box('tb_audio_elearnz','ELEARNZ learning platform','tb_audio_elearnz_box','tb_audio_apply','normal','default');
+});
+function tb_audio_elearnz_box($post){
+ if(!current_user_can('manage_options'))return;
+ $d=get_post_meta($post->ID,'_tb_audio_data',true);if(!is_array($d))return;
+ $url=tb_audio_elearnz_url();
+ echo '<p><strong>Platform configuration:</strong> '.esc_html($url?'Login URL configured':'Awaiting verified ELEARNZ login URL').'</p>';
+ echo '<p><strong>Requested program:</strong> '.esc_html(ucfirst($d['package']??'')).'</p>';
+ echo '<p><strong>Provisioning:</strong> Not enabled. A verified live payment and authenticated ELEARNZ enrollment API are required.</p>';
+ echo '<p>Stripe test installments never activate educational access. No student credentials or personal information are transmitted by this integration.</p>';
+ if($url)echo '<p><a class="button" target="_blank" rel="noopener noreferrer" href="'.esc_url($url).'">Open ELEARNZ platform</a></p>';
+}
