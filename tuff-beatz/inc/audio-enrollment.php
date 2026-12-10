@@ -200,3 +200,24 @@ function tb_audio_course_destinations_box($post){
  foreach($links[$d['package']??'']??array() as $url){if(!$host||wp_parse_url($url,PHP_URL_HOST)!==$host)continue;echo '<p><a target="_blank" rel="noopener noreferrer" href="'.esc_url($url).'">'.esc_html($url).'</a></p>';}
  echo '<p><a href="'.esc_url(admin_url('edit.php?post_type=tb_audio_apply&page=tb-audio-course-links')).'">Manage package course links</a></p>';
 }
+
+/* Connect V1.0: authenticated read-only catalog client. */
+add_action('admin_menu',function(){add_submenu_page('edit.php?post_type=tb_audio_apply','ELEARNZ Connect','ELEARNZ Connect','manage_options','tb-audio-connect','tb_audio_connect_page');});
+function tb_audio_connect_page(){
+ if(!current_user_can('manage_options'))return;
+ echo '<div class="wrap"><h1>ELEARNZ Connect V1.0</h1><p>Read-only catalog discovery. No student data is sent.</p><p>Environment: '.esc_html(tb_audio_elearnz_url()).'</p>';
+ if(!defined('TB_AUDIO_ELEARNZ_USER')||!defined('TB_AUDIO_ELEARNZ_APP_PASSWORD')||!tb_audio_elearnz_url()){echo '<p>Connection credentials are not configured. Set TB_AUDIO_ELEARNZ_USER and TB_AUDIO_ELEARNZ_APP_PASSWORD in wp-config.php.</p></div>';return;}
+ echo '<form method="post">';wp_nonce_field('tb_audio_catalog');echo '<label>Catalog page <input type="number" min="1" max="10000" name="catalog_page" value="1"></label> ';submit_button('Fetch course catalog','primary','fetch_catalog',false);echo '</form>';
+ if(isset($_POST['fetch_catalog'])){
+ check_admin_referer('tb_audio_catalog');
+ $page=max(1,min(10000,absint($_POST['catalog_page']??1)));
+ $url=add_query_arg('page',$page,trailingslashit(tb_audio_elearnz_url()).'wp-json/elearnz-connect/v1/courses');
+ $res=wp_safe_remote_get($url,array('headers'=>array('Authorization'=>'Basic '.base64_encode(TB_AUDIO_ELEARNZ_USER.':'.TB_AUDIO_ELEARNZ_APP_PASSWORD)),'timeout'=>20,'redirection'=>0,'limit_response_size'=>1048576));
+ if(is_wp_error($res)||wp_remote_retrieve_response_code($res)!==200){echo '<p>Connection failed. Check HTTPS, endpoint deployment and integration credentials.</p></div>';return;}
+ $data=json_decode(wp_remote_retrieve_body($res),true);
+ if(!is_array($data)||!isset($data['courses'])||!is_array($data['courses'])){echo '<p>Unexpected catalog response.</p></div>';return;}
+ echo '<p>Connected. Page '.esc_html($page).' of '.esc_html((int)($data['total_pages']??0)).'.</p><table class="widefat striped"><thead><tr><th>ID</th><th>Course</th><th>URL</th></tr></thead><tbody>';
+ foreach($data['courses'] as $c){if(!is_array($c)||!isset($c['id'],$c['title'],$c['url'])||!is_string($c['title'])||!is_string($c['url']))continue;if(wp_parse_url($c['url'],PHP_URL_HOST)!==wp_parse_url(tb_audio_elearnz_url(),PHP_URL_HOST)||wp_parse_url($c['url'],PHP_URL_SCHEME)!=='https')continue;echo '<tr><td>'.esc_html((int)$c['id']).'</td><td>'.esc_html($c['title']).'</td><td><a href="'.esc_url($c['url']).'" target="_blank" rel="noopener noreferrer">'.esc_html($c['url']).'</a></td></tr>';}
+ echo '</tbody></table><p>Use ELEARNZ Course Links to assign destinations to packages.</p>';
+ }echo '</div>';
+}
