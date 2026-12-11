@@ -1,0 +1,3 @@
+# PDF runtime acceptance
+
+The isolated certificate_pdf_bytes helper uses TCPDF's PDF and QR methods. No dependency is bundled or installed. Review a maintained compatible release and pin it before loading; review vulnerabilities and licensing. Never expose a route until trusted issuance storage and owner/admin authorization exist. The helper returns bytes in memory, never writes public files. No signature is represented. QR is omitted without public consent; the verification route is not implemented. Test long names, Unicode coverage, layout, QR decoding, revoked records, access isolation and dependency errors in a disposable environment. Do not issue real credentials before approval.
