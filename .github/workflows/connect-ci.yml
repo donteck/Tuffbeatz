@@ -28,3 +28,7 @@ jobs:
         run: php tests/connect-payment-fixtures.php
       - name: Security policy fixtures
         run: php tests/connect-security-fixtures.php
+      - name: Identity mapping fixtures
+        run: php tests/connect-identity-fixtures.php
+      - name: Certificate rendering fixtures
+        run: php tests/connect-certificate-render-fixtures.php
