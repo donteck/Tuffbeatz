@@ -18,6 +18,11 @@ function academy_overview() {
     echo '<div class="wrap tb-executive"><h1>TUFF BEATZ | Executive Academy</h1><p>Read-only overview. Applications are not confirmed enrollments.</p><div class="tb-executive-grid">';
     $metrics=array('Private applications'=>(string)$total,'Configured weekly seats'=>'20','Confirmed enrollments'=>'Unavailable','Verified live tuition'=>'Unavailable','Academic progress'=>'Unavailable','Issued credentials'=>'Unavailable');
     foreach($metrics as $label=>$value) echo '<section class="tb-executive-card"><h2>'.esc_html($label).'</h2><p>'.esc_html($value).'</p></section>';
+    echo '</div><h2>Application demand by package</h2><p>Private application records only; not confirmed students or reserved seats.</p><div class="tb-executive-grid">';
+    require_once __DIR__.'/application-analytics.php';
+    $demand=application_package_metrics();
+    if (is_wp_error($demand)) echo '<p>Application analytics unavailable.</p>';
+    else foreach ($demand as $package=>$count) echo '<section class="tb-executive-card"><h2>'.esc_html(ucfirst($package)).'</h2><p>'.esc_html(number_format_i18n($count)).'</p></section>';
     echo '</div><h2>Tuition planning — not collected revenue</h2><div class="tb-executive-grid">';
     require_once __DIR__.'/tuition-engine.php';
     foreach(array('foundation','professional','elite') as $package) {
