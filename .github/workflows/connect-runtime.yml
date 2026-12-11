@@ -1,0 +1,51 @@
+name: Connect WordPress runtime
+on:
+  push:
+    branches: [connect-v2-foundation]
+  pull_request:
+    branches: [connect-v2-foundation]
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: disposable_root
+          MARIADB_DATABASE: connect_test
+          MARIADB_USER: connect_test
+          MARIADB_PASSWORD: disposable_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      TB_DISPOSABLE_TEST_DB: 'yes'
+      WP_ENVIRONMENT_TYPE: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: wp-cli
+          coverage: none
+      - name: Install disposable WordPress
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/connect-wp"
+          mkdir -p "$site"
+          wp core download --path="$site" --version=6.8.3
+          wp core verify-checksums --path="$site" --version=6.8.3
+          wp config create --path="$site" --dbname=connect_test --dbuser=connect_test --dbpass=disposable_test --dbhost=127.0.0.1:3306
+          wp config set WP_ENVIRONMENT_TYPE local --path="$site"
+          wp core install --path="$site" --url=http://connect.invalid --title="Disposable Connect" --admin_user=connect_admin --admin_password="$(openssl rand -hex 24)" --admin_email=admin@example.invalid --skip-email
+          cp -R tuff-beatz "$site/wp-content/themes/tuff-beatz"
+          wp theme activate tuff-beatz --path="$site"
+      - name: Student isolation runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-wordpress.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Enrollment schema installation
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-install.php" --path="$RUNNER_TEMP/connect-wp"
