@@ -32,3 +32,5 @@ jobs:
         run: php tests/connect-identity-fixtures.php
       - name: Certificate rendering fixtures
         run: php tests/connect-certificate-render-fixtures.php
+      - name: Subscription invoice fixtures
+        run: php tests/connect-subscription-fixtures.php
