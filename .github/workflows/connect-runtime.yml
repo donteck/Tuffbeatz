@@ -74,3 +74,5 @@ jobs:
           zbarimg --quiet --raw "$RUNNER_TEMP/connect-certificate-public.png" | grep -E '^https://tuffbeatz.com/verify-certificate/\?ref=TB-CERT-[A-F0-9]{32}$'
           if zbarimg --quiet --raw "$RUNNER_TEMP/connect-certificate-private.png"; then exit 1; fi
           rm -f "$RUNNER_TEMP"/connect-certificate-{public,private}.{pdf,png}
+      - name: Executive enrollment analytics acceptance
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-analytics-runtime.php" --path="$RUNNER_TEMP/connect-wp"
