@@ -53,3 +53,5 @@ jobs:
         run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-oidc-store-runtime.php" --path="$RUNNER_TEMP/connect-wp"
       - name: Pending enrollment repository runtime
         run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-repository-runtime.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Synthetic academic progress storage runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-progress-store-runtime.php" --path="$RUNNER_TEMP/connect-wp"
