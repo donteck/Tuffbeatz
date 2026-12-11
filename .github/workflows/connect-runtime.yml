@@ -57,3 +57,20 @@ jobs:
         run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-progress-store-runtime.php" --path="$RUNNER_TEMP/connect-wp"
       - name: Synthetic invoice ledger runtime
         run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-invoice-ledger-runtime.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Install disposable PDF test dependencies
+        run: sudo apt-get update && sudo apt-get install -y php-tcpdf poppler-utils zbar-tools
+      - name: Certificate PDF rendering runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-certificate-pdf-runtime.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Verify rendered PDF and QR privacy
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in public private; do
+            file="$RUNNER_TEMP/connect-certificate-$mode.pdf"
+            pdfinfo "$file" | grep -E '^Pages: +1$'
+            pdftotext "$file" - | grep -F 'Synthetic Fixture'
+            pdftoppm -r 200 -png -singlefile "$file" "$RUNNER_TEMP/connect-certificate-$mode"
+          done
+          zbarimg --quiet --raw "$RUNNER_TEMP/connect-certificate-public.png" | grep -E '^https://tuffbeatz.com/verify-certificate/\?ref=TB-CERT-[A-F0-9]{32}$'
+          if zbarimg --quiet --raw "$RUNNER_TEMP/connect-certificate-private.png"; then exit 1; fi
+          rm -f "$RUNNER_TEMP"/connect-certificate-{public,private}.{pdf,png}
