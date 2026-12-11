@@ -23,6 +23,16 @@ function academy_overview() {
     $demand=application_package_metrics();
     if (is_wp_error($demand)) echo '<p>Application analytics unavailable.</p>';
     else foreach ($demand as $package=>$count) echo '<section class="tb-executive-card"><h2>'.esc_html(ucfirst($package)).'</h2><p>'.esc_html(number_format_i18n($count)).'</p></section>';
+    echo '</div><h2>Enrollment repository status</h2>';
+    require_once __DIR__.'/enrollment-analytics.php';
+    $pending=disposable_enrollment_metrics();
+    if (is_wp_error($pending)) echo '<p>Authoritative enrollment metrics unavailable.</p>';
+    else {
+        echo '<p>Disposable test records only. Not confirmed students or reserved seats.</p><div class="tb-executive-grid">';
+        foreach ($pending as $package=>$count) echo '<section class="tb-executive-card"><h2>'.esc_html(ucfirst($package)).'</h2><p>'.esc_html(number_format_i18n($count)).'</p></section>';
+        echo '</div>';
+    }
+    echo '<div>';
     echo '</div><h2>Tuition planning — not collected revenue</h2><div class="tb-executive-grid">';
     require_once __DIR__.'/tuition-engine.php';
     foreach(array('foundation','professional','elite') as $package) {
