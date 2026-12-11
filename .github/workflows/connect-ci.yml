@@ -34,3 +34,6 @@ jobs:
         run: php tests/connect-certificate-render-fixtures.php
       - name: Subscription invoice fixtures
         run: php tests/connect-subscription-fixtures.php
+      - run: php tests/connect-oidc-transaction-fixtures.php
+      - run: php tests/connect-test-progress-client-fixtures.php
+      - run: php tests/connect-billing-schedule-fixtures.php
