@@ -21,6 +21,8 @@ jobs:
       - run: php tests/connect-progress-fixtures.php
       - run: php tests/connect-payment-fixtures.php
       - run: php tests/connect-security-fixtures.php
+      - run: php tests/connect-identity-fixtures.php
+      - run: php tests/connect-certificate-render-fixtures.php
   deploy:
     needs: validate
     if: github.ref == 'refs/heads/connect-v2-foundation'
