@@ -49,3 +49,5 @@ jobs:
         run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-wordpress.php" --path="$RUNNER_TEMP/connect-wp"
       - name: Enrollment schema installation
         run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-install.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: OIDC transaction storage runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-oidc-store-runtime.php" --path="$RUNNER_TEMP/connect-wp"
