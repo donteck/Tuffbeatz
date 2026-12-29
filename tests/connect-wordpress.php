@@ -15,6 +15,11 @@ try {
   $posts[]=$id;
  }
  wp_set_current_user(0);
+ tb_runtime_check(\TuffBeatz\Connect\student_dashboard_route('/student-dashboard/', ''),'pretty student portal route');
+ tb_runtime_check(\TuffBeatz\Connect\student_dashboard_route('/', '1'),'plain permalink student portal route');
+ tb_runtime_check(!\TuffBeatz\Connect\student_dashboard_route('/learn-audio/', ''),'unrelated route untouched');
+ tb_runtime_check(!\TuffBeatz\Connect\student_dashboard_route('/', ['1']),'invalid route query denied');
+ tb_runtime_check(strpos(\TuffBeatz\Connect\student_dashboard(),'redirect_to=')!==false,'login redirects to portal');
  tb_runtime_check(\TuffBeatz\Connect\student_applications()===[],'anonymous records denied');
  tb_runtime_check(strpos(\TuffBeatz\Connect\student_dashboard(),'Please sign in')!==false,'anonymous sign-in prompt');
  foreach ($users as $i=>$uid) {
