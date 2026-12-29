@@ -22,11 +22,19 @@ try {
  tb_runtime_check(strpos(\TuffBeatz\Connect\student_dashboard(),'redirect_to=')!==false,'login redirects to portal');
  tb_runtime_check(\TuffBeatz\Connect\student_applications()===[],'anonymous records denied');
  tb_runtime_check(strpos(\TuffBeatz\Connect\student_dashboard(),'Please sign in')!==false,'anonymous sign-in prompt');
+ $destination='https://elearnz.com/my-learning/';
+ tb_runtime_check(\TuffBeatz\Connect\elearnz_learning_url()===$destination,'fixed production ELEARNZ destination without identity or token');
+ tb_runtime_check(strpos(\TuffBeatz\Connect\student_dashboard(),'href="'.$destination.'"')!==false,'anonymous public LMS navigation');
+ tb_runtime_check(strpos(\TuffBeatz\Connect\elearnz_learning_link(),'referrerpolicy="no-referrer"')!==false,'no student portal referrer to LMS');
  foreach ($users as $i=>$uid) {
   wp_set_current_user($uid);
   $records=\TuffBeatz\Connect\student_applications();
   tb_runtime_check(count($records)===1 && $records[0]['data']['package']===['foundation','elite'][$i],'student isolation '.$i);
   tb_runtime_check(!current_user_can('manage_options'),'subscriber lacks administrator permission');
+  $dashboard=\TuffBeatz\Connect\student_dashboard();
+  tb_runtime_check(strpos($dashboard,'href="'.$destination.'"')!==false,'signed-in LMS navigation '.$i);
+  tb_runtime_check(strpos($dashboard,'Automatic TUFF BEATZ course assignment remains unavailable')!==false,'not misrepresented as automatic enrollment '.$i);
+  tb_runtime_check(strpos($dashboard,'staging.elearnz.com')===false,'no staging destination '.$i);
  }
  update_post_meta($posts[1],'_tb_audio_data',['email'=>'mismatch@example.invalid','package'=>'elite']);
  tb_runtime_check(\TuffBeatz\Connect\student_applications()===[],'email mismatch denied');
