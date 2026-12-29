@@ -65,6 +65,7 @@ add_action('template_redirect', function () {
     if (!student_dashboard_route($_SERVER['REQUEST_URI']??'',get_query_var('tb_student_dashboard'))) return;
     student_dashboard_no_cache();
     student_dashboard_style();
+    add_filter('pre_get_document_title', function () { return 'Student Dashboard | TUFF BEATZ'; });
     global $wp_query;
     $wp_query->is_404 = false;
     status_header(200);
@@ -79,8 +80,16 @@ add_action('template_redirect', function () {
         student_dashboard_style();
     }
 });
+// Public LMS destination only. No token, applicant identifier, enrollment
+// mutation or payment evidence is sent to ELEARNZ.
+function elearnz_learning_url() {
+    return 'https://elearnz.com/my-learning/';
+}
+function elearnz_learning_link() {
+    return '<a href="'.esc_url(elearnz_learning_url()).'" rel="noreferrer" referrerpolicy="no-referrer">Open ELEARNZ My Learning</a>';
+}
 function student_dashboard() {
-    if (!is_user_logged_in()) return '<section class="tb-connect-dashboard"><h2>Student portal</h2><p>Please sign in to view your application.</p><a href="'.esc_url(wp_login_url(student_dashboard_url())).'">Sign in</a></section>';
+    if (!is_user_logged_in()) return '<section class="tb-connect-dashboard"><h2>Student portal</h2><p>Please sign in to view your application.</p><a href="'.esc_url(wp_login_url(student_dashboard_url())).'">Sign in</a><p>Already have an ELEARNZ account? '.elearnz_learning_link().'. Sign in there separately to view your existing courses.</p></section>';
     student_dashboard_style();
     $records = student_applications();
     ob_start();
@@ -89,13 +98,17 @@ function student_dashboard() {
       <p class="tb-connect-kicker">TUFF BEATZ · STUDENT PORTAL</p>
       <h1>Welcome, <?php echo esc_html(wp_get_current_user()->display_name); ?></h1>
       <p>Manage your music education journey.</p>
+      <article aria-label="ELEARNZ learning portal">
+        <h2>Continue learning on ELEARNZ</h2>
+        <p><?php echo elearnz_learning_link(); ?> to view courses already available in your ELEARNZ account. Use your ELEARNZ sign-in; TUFF BEATZ does not transfer your credentials or enroll you automatically.</p>
+      </article>
       <?php if (!$records): ?><p>No application is linked to your account. Contact the academy for assistance.</p><?php endif; ?>
       <?php foreach ($records as $record): $d=$record['data']; $s=$record['schedule']; ?>
       <div class="tb-connect-grid">
         <article><h2>Training package</h2><p><?php echo esc_html(ucfirst($d['package']??'Unknown')); ?></p><p>12-month program · Application record</p></article>
         <article><h2>Tuition estimate</h2><p><?php echo esc_html('$'.number_format((float)($d['installment_cents']??0)/100,2)); ?> per installment</p><p>Not a payment receipt. Live payment history is unavailable.</p></article>
         <article><h2>Weekly instruction</h2><?php if (is_array($s)&&!empty($s['date'])): ?><p><?php echo esc_html(($s['date']??'').' '.($s['time']??'').' Eastern'); ?></p><p>Draft reservation only — not confirmed.</p><?php else: ?><p>No draft schedule assigned.</p><?php endif; ?></article>
-        <article><h2>ELEARNZ courses</h2><p>Course access pending verified live enrollment. Test enrollments do not grant access.</p></article>
+        <article><h2>ELEARNZ courses</h2><p>Automatic TUFF BEATZ course assignment remains unavailable. Existing ELEARNZ courses are available through My Learning after you sign in there.</p></article>
       </div>
       <?php endforeach; ?>
       <p><a href="<?php echo esc_url(admin_url('profile.php')); ?>">Manage account profile</a> · <a href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>">Sign out</a></p>
