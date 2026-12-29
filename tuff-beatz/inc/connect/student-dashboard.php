@@ -80,10 +80,10 @@ add_action('template_redirect', function () {
         student_dashboard_style();
     }
 });
-// Public LMS destination only. No token, applicant identifier, enrollment
+// Owner-confirmed existing ELEARNZ learning portal. No token, applicant identifier, enrollment
 // mutation or payment evidence is sent to ELEARNZ.
 function elearnz_learning_url() {
-    return 'https://elearnz.com/my-learning/';
+    return 'https://staging.elearnz.com/my-learning/';
 }
 function elearnz_learning_link() {
     return '<a href="'.esc_url(elearnz_learning_url()).'" rel="noreferrer" referrerpolicy="no-referrer">Open ELEARNZ My Learning</a>';

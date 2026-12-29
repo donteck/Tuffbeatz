@@ -62,32 +62,20 @@ jobs:
           for route in '/student-dashboard/' '/?tb_student_dashboard=1'; do
             curl -fsS -H 'Host: connect.invalid' -D "$RUNNER_TEMP/connect-headers" "http://127.0.0.1:8097$route" -o "$RUNNER_TEMP/connect-page"
             grep -F 'Please sign in to view your application.' "$RUNNER_TEMP/connect-page"
-            grep -Fq 'href="https://elearnz.com/my-learning/"' "$RUNNER_TEMP/connect-page"
+            grep -Fq 'href="https://staging.elearnz.com/my-learning/"' "$RUNNER_TEMP/connect-page"
             grep -Fq 'Open ELEARNZ My Learning' "$RUNNER_TEMP/connect-page"
             grep -Ei '^cache-control:.*private.*no-store' "$RUNNER_TEMP/connect-headers"
             if grep -q 'Training package</h2>' "$RUNNER_TEMP/connect-page"; then exit 1; fi
           done
           curl -fsS -H 'Host: connect.invalid' http://127.0.0.1:8097/learn-audio/ -o "$RUNNER_TEMP/connect-learn"
           grep -F 'Student Dashboard</a>' "$RUNNER_TEMP/connect-learn"
-      - name: Verify live ELEARNZ public learning destination
+      - name: Verify owner-confirmed ELEARNZ public learning destination
+        shell: bash
         run: |
-          curl -fsSL --retry 2 --max-time 30 -w 'ELEARNZ homepage: %{http_code} %{url_effective}\n' https://elearnz.com/ -o "$RUNNER_TEMP/elearnz-home"
-          python3 - "$RUNNER_TEMP/elearnz-home" <<'PY'
-          from html.parser import HTMLParser
-          from urllib.parse import urlsplit, urljoin
-          import sys
-          class Links(HTMLParser):
-              def handle_starttag(self, tag, attrs):
-                  if tag != "a": return
-                  href=dict(attrs).get("href") or ""
-                  dest=urlsplit(urljoin("https://elearnz.com/",href))
-                  if dest.hostname in ("elearnz.com","www.elearnz.com") and any(k in dest.path.lower() for k in ("learning","dashboard","course","sign-in","login","account","student")):
-                      print("Public navigation:",dest.scheme+"://"+dest.netloc+dest.path)
-          p=Links()
-          p.feed(open(sys.argv[1],encoding="utf-8").read())
-          PY
-          curl -fsSL --retry 2 --max-time 30 https://elearnz.com/my-learning/ -o "$RUNNER_TEMP/elearnz-learning"
-          grep -Eiq 'my learning|sign in|student dashboard' "$RUNNER_TEMP/elearnz-learning"
+          set -euo pipefail
+          effective="$(curl -fsSL --retry 2 --max-time 30 --proto '=https' --proto-redir '=https' -w '%{url_effective}' https://staging.elearnz.com/my-learning/ -o "$RUNNER_TEMP/elearnz-learning")"
+          case "$effective" in https://staging.elearnz.com/*) ;; *) echo 'Unexpected ELEARNZ redirect'; exit 1;; esac
+          grep -Eiq 'my learning|sign in|student dashboard|log in|login' "$RUNNER_TEMP/elearnz-learning"
       - name: Enrollment schema installation
         run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-install.php" --path="$RUNNER_TEMP/connect-wp"
       - name: OIDC transaction storage runtime

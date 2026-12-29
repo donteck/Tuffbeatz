@@ -89,8 +89,9 @@ jobs:
           printf 'get %s/%s %s/live.php\n' "$remote" "$name" "$work" | batch
           cmp -s "$work/base.php" "$work/live.php" || { echo 'Production dashboard differs from last release; no upload.'; exit 1; }
           # The destination must be reachable before exposing the link.
-          curl -fsSL --retry 2 --max-time 30 https://elearnz.com/my-learning/ -o "$work/elearnz.html"
-          grep -Eiq 'my learning|sign in|student dashboard' "$work/elearnz.html"
+          effective="$(curl -fsSL --retry 2 --max-time 30 --proto '=https' --proto-redir '=https' -w '%{url_effective}' https://staging.elearnz.com/my-learning/ -o "$work/elearnz.html")"
+          case "$effective" in https://staging.elearnz.com/*) ;; *) echo 'Unexpected ELEARNZ redirect'; exit 1;; esac
+          grep -Eiq 'my learning|sign in|student dashboard|log in|login' "$work/elearnz.html"
           temp="$remote/inc/connect/.connect-$GITHUB_SHA-student-dashboard.php"
           printf 'put %s %s\nget %s %s/verify.php\n' "tuff-beatz/$name" "$temp" "$temp" "$work" | batch
           cmp -s "tuff-beatz/$name" "$work/verify.php"
@@ -104,7 +105,7 @@ jobs:
           set -euo pipefail
           curl -fsSL --retry 3 --max-time 30 -D "$RUNNER_TEMP/portal-headers" "https://tuffbeatz.com/student-dashboard/?tb_release=$GITHUB_SHA" -o "$RUNNER_TEMP/portal"
           grep -Fq 'Please sign in to view your application.' "$RUNNER_TEMP/portal"
-          grep -Fq 'href="https://elearnz.com/my-learning/"' "$RUNNER_TEMP/portal"
+          grep -Fq 'href="https://staging.elearnz.com/my-learning/"' "$RUNNER_TEMP/portal"
           grep -Fq 'Open ELEARNZ My Learning' "$RUNNER_TEMP/portal"
           grep -Eiq '^cache-control:.*private.*no-store' "$RUNNER_TEMP/portal-headers"
           curl -fsSL --retry 3 --max-time 30 "https://tuffbeatz.com/learn-audio/?tb_release=$GITHUB_SHA" -o "$RUNNER_TEMP/learn"
