@@ -38,17 +38,50 @@ function student_applications() {
     }
     return $out;
 }
+// A dedicated portal URL works immediately, without creating a WordPress page
+// or flushing production rewrite rules. Existing shortcode pages still work.
+function student_dashboard_url() {
+    return get_option('permalink_structure') ? home_url('/student-dashboard/') : add_query_arg('tb_student_dashboard','1',home_url('/'));
+}
+function student_dashboard_route($uri, $query) {
+    $path = wp_parse_url($uri, PHP_URL_PATH);
+    $expected = wp_parse_url(home_url('/student-dashboard/'), PHP_URL_PATH);
+    return $query === '1' || $query === 1 ||
+        (is_string($path) && is_string($expected) && trim($path,'/') === trim($expected,'/'));
+}
+function student_dashboard_no_cache() {
+    if (!defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE', true);
+    nocache_headers();
+    header('Cache-Control: private, no-store, no-cache, must-revalidate, max-age=0');
+}
+function student_dashboard_style() {
+    wp_enqueue_style('tb-connect-dashboard',get_template_directory_uri().'/assets/css/connect-dashboard.css',array(),'2.4.10');
+}
+add_filter('query_vars', function ($vars) {
+    $vars[] = 'tb_student_dashboard';
+    return $vars;
+});
+add_action('template_redirect', function () {
+    if (!student_dashboard_route($_SERVER['REQUEST_URI']??'',get_query_var('tb_student_dashboard'))) return;
+    student_dashboard_no_cache();
+    student_dashboard_style();
+    global $wp_query;
+    $wp_query->is_404 = false;
+    status_header(200);
+    require get_template_directory().'/page-student-dashboard.php';
+    exit;
+}, -1);
 add_action('template_redirect', function () {
     if (!is_page()) return;
     $post = get_queried_object();
     if ($post instanceof \WP_Post && (has_shortcode($post->post_content,'tb_student_dashboard') || is_page_template('page-student-dashboard.php'))) {
-        if (!defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE', true);
-        nocache_headers();
+        student_dashboard_no_cache();
+        student_dashboard_style();
     }
 });
 function student_dashboard() {
-    if (!is_user_logged_in()) return '<section class="tb-connect-dashboard"><h2>Student portal</h2><p>Please sign in to view your application.</p><a href="'.esc_url(wp_login_url(get_permalink())).'">Sign in</a></section>';
-    wp_enqueue_style('tb-connect-dashboard',get_template_directory_uri().'/assets/css/connect-dashboard.css',array(),'2.0.3');
+    if (!is_user_logged_in()) return '<section class="tb-connect-dashboard"><h2>Student portal</h2><p>Please sign in to view your application.</p><a href="'.esc_url(wp_login_url(student_dashboard_url())).'">Sign in</a></section>';
+    student_dashboard_style();
     $records = student_applications();
     ob_start();
     ?>
