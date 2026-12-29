@@ -1,6 +1,6 @@
 # TUFF BEATZ Connect V2.4.10 — final release handoff
 
-Production decision: NO-GO. This is the final planned version, not a production approval.
+Production decision: LIMITED GO — owner confirmed full website and database backup and authorized controlled deployment of tested components. This does not approve full-suite activation. Deploy only the private read-only student dashboard, Learn Audio link, and administrator academy overview; keep real ELEARNZ course entitlements, SSO, payment collection, academic synchronization, and certificate issuance disabled. No staging subdomain is being provisioned for this release.
 
 ## Evidence
 - Candidate baseline 8417e6cca24e55fea612051e57f3dcba263fd141: quality workflow 48830555924 passed; runtime 48830555907 was still running at review.
@@ -19,6 +19,6 @@ Production decision: NO-GO. This is the final planned version, not a production 
 8. Engineering: connect dashboard to authoritative records; verify access, performance, mobile and accessibility.
 9. Operator/engineering: replace unsafe in-place production deployment with reviewed protected release process, backup, rollback and exact SHA approval; verify both repositories and all gates.
 
-Do not merge main, deploy production, enable live billing or grant real course access until all gates pass and the owner approves the exact release. Never paste secrets into chat or commit them. Existing disposable fixtures are not authoritative business records.
+The limited release may merge to main only after the final candidate passes quality and runtime checks. Production deployment must check the previous theme baseline, upload dependencies before activation, verify the changed files, and smoke-test the live portal. The existing SFTP transport uses host-key discovery; pinning and a fully atomic rollback remain open hardening work. Do not enable live billing or grant real course access until all integration gates pass and the owner approves that activation. Never paste secrets into chat or commit them. Existing disposable fixtures are not authoritative business records.
 
 No new version cycle is required; resolve blockers under V2.4.10.
