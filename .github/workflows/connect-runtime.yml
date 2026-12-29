@@ -1,0 +1,98 @@
+name: Connect WordPress runtime
+on:
+  push:
+    branches: [connect-v2-foundation]
+  pull_request:
+    branches: [connect-v2-foundation]
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: disposable_root
+          MARIADB_DATABASE: connect_test
+          MARIADB_USER: connect_test
+          MARIADB_PASSWORD: disposable_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      TB_DISPOSABLE_TEST_DB: 'yes'
+      WP_ENVIRONMENT_TYPE: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: wp-cli
+          coverage: none
+      - name: Install disposable WordPress
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/connect-wp"
+          mkdir -p "$site"
+          wp core download --path="$site" --version=6.8.3
+          wp core verify-checksums --path="$site" --version=6.8.3
+          wp config create --path="$site" --dbname=connect_test --dbuser=connect_test --dbpass=disposable_test --dbhost=127.0.0.1:3306
+          wp config set WP_ENVIRONMENT_TYPE local --path="$site"
+          wp core install --path="$site" --url=http://connect.invalid --title="Disposable Connect" --admin_user=connect_admin --admin_password="$(openssl rand -hex 24)" --admin_email=admin@example.invalid --skip-email
+          cp -R tuff-beatz "$site/wp-content/themes/tuff-beatz"
+          wp theme activate tuff-beatz --path="$site"
+      - name: Student isolation runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-wordpress.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Public route and cache-control smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/connect-wp"
+          php -S 127.0.0.1:8097 -t "$site" "$site/index.php" > "$RUNNER_TEMP/connect-http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS -H 'Host: connect.invalid' http://127.0.0.1:8097/ -o /dev/null; then break; fi
+            sleep 1
+          done
+          for route in '/student-dashboard/' '/?tb_student_dashboard=1'; do
+            curl -fsS -H 'Host: connect.invalid' -D "$RUNNER_TEMP/connect-headers" "http://127.0.0.1:8097$route" -o "$RUNNER_TEMP/connect-page"
+            grep -F 'Please sign in to view your application.' "$RUNNER_TEMP/connect-page"
+            grep -Ei '^cache-control:.*private.*no-store' "$RUNNER_TEMP/connect-headers"
+            if grep -q 'Training package</h2>' "$RUNNER_TEMP/connect-page"; then exit 1; fi
+          done
+          curl -fsS -H 'Host: connect.invalid' http://127.0.0.1:8097/learn-audio/ -o "$RUNNER_TEMP/connect-learn"
+          grep -F 'Student Dashboard</a>' "$RUNNER_TEMP/connect-learn"
+      - name: Enrollment schema installation
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-install.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: OIDC transaction storage runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-oidc-store-runtime.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Pending enrollment repository runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-repository-runtime.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Synthetic academic progress storage runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-progress-store-runtime.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Synthetic invoice ledger runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-invoice-ledger-runtime.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Install disposable PDF test dependencies
+        run: sudo apt-get update && sudo apt-get install -y php-tcpdf poppler-utils zbar-tools
+      - name: Certificate PDF rendering runtime
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-certificate-pdf-runtime.php" --path="$RUNNER_TEMP/connect-wp"
+      - name: Verify rendered PDF and QR privacy
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mode in public private; do
+            file="$RUNNER_TEMP/connect-certificate-$mode.pdf"
+            pdfinfo "$file" | grep -E '^Pages: +1$'
+            pdftotext "$file" - | grep -F 'Synthetic Fixture'
+            pdftoppm -r 200 -png -singlefile "$file" "$RUNNER_TEMP/connect-certificate-$mode"
+          done
+          zbarimg --quiet --raw "$RUNNER_TEMP/connect-certificate-public.png" | grep -E '^https://tuffbeatz.com/verify-certificate/\?ref=TB-CERT-[A-F0-9]{32}$'
+          if zbarimg --quiet --raw "$RUNNER_TEMP/connect-certificate-private.png"; then exit 1; fi
+          rm -f "$RUNNER_TEMP"/connect-certificate-{public,private}.{pdf,png}
+      - name: Executive enrollment analytics acceptance
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-analytics-runtime.php" --path="$RUNNER_TEMP/connect-wp"

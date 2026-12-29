@@ -138,3 +138,4 @@ add_filter('query_vars',function($vars){$vars[]='tb_learn_audio';return $vars;})
 add_action('template_redirect',function(){if(!get_query_var('tb_learn_audio') && trim((string)wp_parse_url($_SERVER['REQUEST_URI']??'',PHP_URL_PATH),'/')!==trim((string)wp_parse_url(home_url('/learn-audio/'),PHP_URL_PATH),'/'))return;global $wp_query;$wp_query->is_404=false;status_header(200);require get_template_directory().'/page-learn-audio.php';exit;},0);
 
 require_once get_template_directory().'/inc/audio-enrollment.php';
+require_once get_template_directory().'/inc/connect/bootstrap.php';
