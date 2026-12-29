@@ -62,11 +62,20 @@ jobs:
           for route in '/student-dashboard/' '/?tb_student_dashboard=1'; do
             curl -fsS -H 'Host: connect.invalid' -D "$RUNNER_TEMP/connect-headers" "http://127.0.0.1:8097$route" -o "$RUNNER_TEMP/connect-page"
             grep -F 'Please sign in to view your application.' "$RUNNER_TEMP/connect-page"
+            grep -Fq 'href="https://staging.elearnz.com/my-learning/"' "$RUNNER_TEMP/connect-page"
+            grep -Fq 'Open ELEARNZ My Learning' "$RUNNER_TEMP/connect-page"
             grep -Ei '^cache-control:.*private.*no-store' "$RUNNER_TEMP/connect-headers"
             if grep -q 'Training package</h2>' "$RUNNER_TEMP/connect-page"; then exit 1; fi
           done
           curl -fsS -H 'Host: connect.invalid' http://127.0.0.1:8097/learn-audio/ -o "$RUNNER_TEMP/connect-learn"
           grep -F 'Student Dashboard</a>' "$RUNNER_TEMP/connect-learn"
+      - name: Verify owner-confirmed ELEARNZ public learning destination
+        shell: bash
+        run: |
+          set -euo pipefail
+          effective="$(curl -fsSL --retry 2 --max-time 30 --proto '=https' --proto-redir '=https' -w '%{url_effective}' https://staging.elearnz.com/my-learning/ -o "$RUNNER_TEMP/elearnz-learning")"
+          case "$effective" in https://staging.elearnz.com/*) ;; *) echo 'Unexpected ELEARNZ redirect'; exit 1;; esac
+          grep -Eiq 'my learning|sign in|student dashboard|log in|login' "$RUNNER_TEMP/elearnz-learning"
       - name: Enrollment schema installation
         run: wp eval-file "$GITHUB_WORKSPACE/tests/connect-enrollment-install.php" --path="$RUNNER_TEMP/connect-wp"
       - name: OIDC transaction storage runtime

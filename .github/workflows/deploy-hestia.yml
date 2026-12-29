@@ -11,7 +11,7 @@ on:
 
 concurrency:
   group: tuff-beatz-production
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -65,11 +65,10 @@ jobs:
             -P "${{ secrets.HESTIA_PORT }}" \
             "${{ secrets.HESTIA_USER }}@${{ secrets.HESTIA_HOST }}"
 
-      # The owner approved a backed-up limited Connect launch, not a full
-      # replacement of the existing production theme. Verify the previous
-      # two edited files before writing; install dependencies before activation.
-      - name: Controlled Connect production release
-        if: github.event.before == 'd7aa18d19e621f96a815ad0619748f5864abc569'
+      # The previous limited launch is already live. Verify the exact base and
+      # only replace the changed student-dashboard module in this release.
+      - name: Controlled Connect production update
+        if: github.event.before == 'fc243c236e4e737db5f0ff471fe9651f17f7a28b'
         shell: bash
         env:
           HESTIA_PORT: ${{ secrets.HESTIA_PORT }}
@@ -84,47 +83,37 @@ jobs:
           dest="$HESTIA_USER@$HESTIA_HOST"
           opts=(-i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes)
           batch() { sftp -q -b - "${opts[@]}" -P "$HESTIA_PORT" "$dest"; }
-          # A mismatch means a site-side update exists; stop before overwriting.
-          for name in functions.php page-learn-audio.php; do
-            git show d7aa18d19e621f96a815ad0619748f5864abc569:tuff-beatz/"$name" > "$work/base-$name"
-            printf 'get %s/%s %s/live-%s\n' "$remote" "$name" "$work" "$name" | batch
-            cmp -s "$work/base-$name" "$work/live-$name" || { echo "Production baseline differs for $name; stopped before upload."; exit 1; }
-          done
-          printf -- '-mkdir %s/inc/connect\n' "$remote" | batch
-          # Only components used by the read-only dashboard and admin overview.
-          files=(inc/connect/configuration.php inc/connect/audit-logger.php inc/connect/api-client.php inc/connect/student-dashboard.php inc/connect/application-analytics.php inc/connect/enrollment-analytics.php inc/connect/tuition-engine.php inc/connect/academy-admin.php inc/connect/bootstrap.php assets/css/connect-dashboard.css assets/css/connect-executive.css page-student-dashboard.php)
-          for name in "${files[@]}"; do
-            printf 'put %s %s/%s\n' "tuff-beatz/$name" "$remote" "$name" | batch
-            printf 'get %s/%s %s/verify\n' "$remote" "$name" "$work" | batch
-            cmp -s "tuff-beatz/$name" "$work/verify"
-          done
-          # Upload and verify temporary PHP files before atomic SFTP renames.
-          # Activate functions.php first, then expose the Learn Audio link; all required files already exist.
-          for name in page-learn-audio.php functions.php; do
-            temp="$remote/.connect-$GITHUB_SHA-$name"
-            printf 'put %s %s\nget %s %s/verify\n' "tuff-beatz/$name" "$temp" "$temp" "$work" | batch
-            cmp -s "tuff-beatz/$name" "$work/verify"
-          done
-          for name in functions.php page-learn-audio.php; do
-            printf 'rename %s/.connect-%s-%s %s/%s\n' "$remote" "$GITHUB_SHA" "$name" "$remote" "$name" | batch
-            printf 'get %s/%s %s/verify\n' "$remote" "$name" "$work" | batch
-            cmp -s "tuff-beatz/$name" "$work/verify"
-          done
+          name=inc/connect/student-dashboard.php
+          [[ "$(git diff --name-only fc243c236e4e737db5f0ff471fe9651f17f7a28b "$GITHUB_SHA" -- tuff-beatz/)" == "tuff-beatz/$name" ]] || { echo 'Unexpected theme change; no upload.'; exit 1; }
+          git show fc243c236e4e737db5f0ff471fe9651f17f7a28b:tuff-beatz/"$name" > "$work/base.php"
+          printf 'get %s/%s %s/live.php\n' "$remote" "$name" "$work" | batch
+          cmp -s "$work/base.php" "$work/live.php" || { echo 'Production dashboard differs from last release; no upload.'; exit 1; }
+          # The destination must be reachable before exposing the link.
+          effective="$(curl -fsSL --retry 2 --max-time 30 --proto '=https' --proto-redir '=https' -w '%{url_effective}' https://staging.elearnz.com/my-learning/ -o "$work/elearnz.html")"
+          case "$effective" in https://staging.elearnz.com/*) ;; *) echo 'Unexpected ELEARNZ redirect'; exit 1;; esac
+          grep -Eiq 'my learning|sign in|student dashboard|log in|login' "$work/elearnz.html"
+          temp="$remote/inc/connect/.connect-$GITHUB_SHA-student-dashboard.php"
+          printf 'put %s %s\nget %s %s/verify.php\n' "tuff-beatz/$name" "$temp" "$temp" "$work" | batch
+          cmp -s "tuff-beatz/$name" "$work/verify.php"
+          printf 'rename %s %s/%s\nget %s/%s %s/verify.php\n' "$temp" "$remote" "$name" "$remote" "$name" "$work" | batch
+          cmp -s "tuff-beatz/$name" "$work/verify.php"
 
       - name: Verify Connect on the main website
-        if: github.event.before == 'd7aa18d19e621f96a815ad0619748f5864abc569'
+        if: github.event.before == 'fc243c236e4e737db5f0ff471fe9651f17f7a28b'
         shell: bash
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 --max-time 30 -D "$RUNNER_TEMP/portal-headers" "https://tuffbeatz.com/student-dashboard/?tb_release=$GITHUB_SHA" -o "$RUNNER_TEMP/portal"
           grep -Fq 'Please sign in to view your application.' "$RUNNER_TEMP/portal"
+          grep -Fq 'href="https://staging.elearnz.com/my-learning/"' "$RUNNER_TEMP/portal"
+          grep -Fq 'Open ELEARNZ My Learning' "$RUNNER_TEMP/portal"
           grep -Eiq '^cache-control:.*private.*no-store' "$RUNNER_TEMP/portal-headers"
           curl -fsSL --retry 3 --max-time 30 "https://tuffbeatz.com/learn-audio/?tb_release=$GITHUB_SHA" -o "$RUNNER_TEMP/learn"
           grep -Fq 'Student Dashboard</a>' "$RUNNER_TEMP/learn"
           curl -fsSL --retry 3 --max-time 30 https://tuffbeatz.com/ -o /dev/null
 
       - name: Deploy theme over SFTP
-        if: github.event.before != 'd7aa18d19e621f96a815ad0619748f5864abc569'
+        if: github.event.before != 'fc243c236e4e737db5f0ff471fe9651f17f7a28b'
         shell: bash
         run: |
           set -euo pipefail
