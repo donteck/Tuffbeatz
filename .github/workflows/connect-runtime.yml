@@ -71,6 +71,21 @@ jobs:
           grep -F 'Student Dashboard</a>' "$RUNNER_TEMP/connect-learn"
       - name: Verify live ELEARNZ public learning destination
         run: |
+          curl -fsSL --retry 2 --max-time 30 -w 'ELEARNZ homepage: %{http_code} %{url_effective}\n' https://elearnz.com/ -o "$RUNNER_TEMP/elearnz-home"
+          python3 - "$RUNNER_TEMP/elearnz-home" <<'PY'
+          from html.parser import HTMLParser
+          from urllib.parse import urlsplit, urljoin
+          import sys
+          class Links(HTMLParser):
+              def handle_starttag(self, tag, attrs):
+                  if tag != "a": return
+                  href=dict(attrs).get("href") or ""
+                  dest=urlsplit(urljoin("https://elearnz.com/",href))
+                  if dest.hostname in ("elearnz.com","www.elearnz.com") and any(k in dest.path.lower() for k in ("learning","dashboard","course","sign-in","login","account","student")):
+                      print("Public navigation:",dest.scheme+"://"+dest.netloc+dest.path)
+          p=Links()
+          p.feed(open(sys.argv[1],encoding="utf-8").read())
+          PY
           curl -fsSL --retry 2 --max-time 30 https://elearnz.com/my-learning/ -o "$RUNNER_TEMP/elearnz-learning"
           grep -Eiq 'my learning|sign in|student dashboard' "$RUNNER_TEMP/elearnz-learning"
       - name: Enrollment schema installation
